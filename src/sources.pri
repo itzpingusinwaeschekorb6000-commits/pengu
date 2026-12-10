@@ -4,6 +4,7 @@
 INCLUDEPATH += $$PWD
 
 HEADERS += \
+    $$PWD/account.h \
     $$PWD/catalog.h \
     $$PWD/game.h \
     $$PWD/habits.h \
@@ -19,6 +20,7 @@ HEADERS += \
     $$PWD/third_party/qrcodegen.hpp
 
 SOURCES += \
+    $$PWD/account.cpp \
     $$PWD/catalog.cpp \
     $$PWD/game.cpp \
     $$PWD/habits.cpp \

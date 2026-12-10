@@ -6,4 +6,5 @@ TEMPLATE = app
 DEFINES += PENGU_SOURCE_DIR=\\\"$$PWD/../src\\\"
 
 include(../src/sources.pri)
+HEADERS += fakeserver.h
 SOURCES += pengu_tests.cpp

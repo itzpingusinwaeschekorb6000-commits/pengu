@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "account.h"
 #include "catalog.h"
 #include "game.h"
 #include "habits.h"
@@ -21,6 +22,8 @@
 #include "theme.h"
 #include "translator.h"
 #include "updater.h"
+
+#include "fakeserver.h"
 
 class PenguTests : public QObject {
     Q_OBJECT
@@ -832,6 +835,261 @@ private slots:
     }
 
     // ------------------------------------------------- theme and translations
+
+    // ---------------------------------------------------------------- account
+
+    // What Supabase answers when a code is right: a session for user u1.
+    static QByteArray session(const QString &access, const QString &refresh, int expiresIn = 3600) {
+        const QJsonObject user{{"id", "u1"}, {"email", "lena@example.com"}};
+        return QJsonDocument(QJsonObject{{"access_token", access}, {"token_type", "bearer"},
+                                         {"refresh_token", refresh}, {"expires_in", expiresIn},
+                                         {"user", user}}).toJson(QJsonDocument::Compact);
+    }
+
+    // Signs in through the fake server's /otp and /verify.
+    static void signIn(Account &account) {
+        account.sendCode("lena@example.com");
+        QTRY_COMPARE(account.state(), QString("codeSent"));
+        account.verifyCode("123456");
+        QTRY_COMPARE(account.state(), QString("signedIn"));
+    }
+
+    static QByteArray contents(const QString &path) {
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    }
+
+    void signInWithEmailCode() {
+        QTemporaryDir dir;
+        FakeServer server;
+        server.handler = [](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/otp")
+                return {200, "{}"};
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1")};
+            return {404, "{}"};
+        };
+        const QString store = Account::storePathFor(dir.filePath("pengu.json"));
+        QCOMPARE(store, dir.filePath("account.json"));
+        Account account(store, server.url(), "test-key", "test/pengu");
+        QVERIFY(account.configured());
+        QCOMPARE(account.state(), QString("signedOut"));
+
+        account.sendCode("Lena@Example.com ");
+        QTRY_COMPARE(account.state(), QString("codeSent"));
+        QCOMPARE(account.pendingEmail(), QString("lena@example.com"));
+        QCOMPARE(server.requests.size(), 1);
+        const FakeServer::Request otp = server.requests[0];
+        QCOMPARE(otp.method, QString("POST"));
+        QCOMPARE(otp.path, QString("/auth/v1/otp"));
+        QCOMPARE(otp.headers.value("apikey"), QString("test-key"));
+        QVERIFY(!otp.headers.contains("authorization"));
+        QCOMPARE(otp.json(), (QJsonObject{{"email", "lena@example.com"}, {"create_user", true}}));
+
+        account.verifyCode(" 123 456 ");
+        QTRY_COMPARE(account.state(), QString("signedIn"));
+        const FakeServer::Request verify = server.requests[1];
+        QCOMPARE(verify.path, QString("/auth/v1/verify"));
+        QCOMPARE(verify.json(), (QJsonObject{{"type", "email"}, {"email", "lena@example.com"}, {"token", "123456"}}));
+        QCOMPARE(account.userId(), QString("u1"));
+        QCOMPARE(account.email(), QString("lena@example.com"));
+        QVERIFY(!account.busy());
+        QCOMPARE(account.error(), QString());
+
+        // Still signed in after a restart, from a file only the user can read.
+        Account again(store, server.url(), "test-key", "test/pengu");
+        QCOMPARE(again.state(), QString("signedIn"));
+        QCOMPARE(again.userId(), QString("u1"));
+        const QFileDevice::Permissions perms = QFile::permissions(store);
+        QVERIFY(perms & QFileDevice::ReadOwner && perms & QFileDevice::WriteOwner);
+        QVERIFY(!(perms & (QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ReadOther | QFileDevice::WriteOther)));
+        QVERIFY(!QFile::exists(dir.filePath("pengu.json")));
+    }
+
+    void wrongCodeAndRateLimitAreReported() {
+        QTemporaryDir dir;
+        FakeServer server;
+        FakeServer::Reply otpReply{200, "{}"};
+        server.handler = [&](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/otp")
+                return otpReply;
+            return {403, "{\"code\":403,\"error_code\":\"otp_expired\",\"msg\":\"Token has expired or is invalid\"}"};
+        };
+        Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        account.sendCode("lena@example.com");
+        QTRY_COMPARE(account.state(), QString("codeSent"));
+
+        account.verifyCode("654321");
+        QTRY_COMPARE(account.error(), QString("code_wrong"));
+        QCOMPARE(account.state(), QString("codeSent"));
+        QVERIFY(!account.busy());
+
+        otpReply = {429, "{\"code\":429,\"error_code\":\"over_email_send_rate_limit\",\"msg\":\"wait\"}"};
+        account.sendCode("lena@example.com");
+        QTRY_COMPARE(account.error(), QString("rate_limit"));
+        QCOMPARE(account.state(), QString("codeSent"));
+
+        otpReply = {400, "{\"code\":400,\"error_code\":\"email_address_not_authorized\",\"msg\":\"no\"}"};
+        account.sendCode("lena@example.com");
+        QTRY_COMPARE(account.error(), QString("email_not_authorized"));
+
+        // Checked before anything is sent.
+        QTRY_VERIFY(!account.busy());
+        const qsizetype sent = server.requests.size();
+        account.sendCode("nope");
+        QCOMPARE(account.error(), QString("email_invalid"));
+        account.verifyCode("12ab");
+        QCOMPARE(account.error(), QString("code_wrong"));
+        account.clearError();
+        QCOMPARE(account.error(), QString());
+        QTest::qWait(50);
+        QCOMPARE(server.requests.size(), sent);
+    }
+
+    void refreshesAnExpiredSession() {
+        QTemporaryDir dir;
+        FakeServer server;
+        QString refreshed = "a2";
+        bool rejectA2 = false, rejectAll = false;
+        server.handler = [&](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/otp")
+                return {200, "{}"};
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1", 0)};
+            if (r.path == "/auth/v1/token?grant_type=refresh_token")
+                return {200, session(refreshed, "r-" + refreshed)};
+            if (r.path == "/rest/v1/rpc/me") {
+                const QString bearer = r.headers.value("authorization");
+                if (rejectAll || (rejectA2 && bearer == "Bearer a2"))
+                    return {401, "{\"code\":\"PGRST303\",\"message\":\"JWT expired\"}"};
+                return {200, "{\"id\":\"u1\",\"username\":null}"};
+            }
+            return {404, "{}"};
+        };
+        Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        signIn(account);
+        const qsizetype before = server.requests.size();
+
+        // The token expired: it is refreshed before the call.
+        QJsonValue result;
+        int calls = 0;
+        account.rpc("me", {}, [&](const QJsonValue &v) { result = v; ++calls; });
+        QTRY_COMPARE(calls, 1);
+        QCOMPARE(server.paths().mid(before), (QStringList{"/auth/v1/token?grant_type=refresh_token", "/rest/v1/rpc/me"}));
+        QCOMPARE(server.requests[before].json(), (QJsonObject{{"refresh_token", "r1"}}));
+        const FakeServer::Request me = server.requests[before + 1];
+        QCOMPARE(me.headers.value("authorization"), QString("Bearer a2"));
+        QCOMPARE(me.headers.value("apikey"), QString("test-key"));
+        QCOMPARE(result.toObject().value("id").toString(), QString("u1"));
+
+        // A 401 refreshes once and tries again.
+        rejectA2 = true;
+        refreshed = "a3";
+        const qsizetype second = server.requests.size();
+        account.rpc("me", {}, [&](const QJsonValue &) { ++calls; });
+        QTRY_COMPARE(calls, 2);
+        QCOMPARE(server.paths().mid(second), (QStringList{"/rest/v1/rpc/me", "/auth/v1/token?grant_type=refresh_token", "/rest/v1/rpc/me"}));
+        QCOMPARE(server.requests.last().headers.value("authorization"), QString("Bearer a3"));
+
+        // A second 401 is an error, not a loop.
+        rejectAll = true;
+        const qsizetype third = server.requests.size();
+        account.rpc("me", {}, [&](const QJsonValue &) { ++calls; });
+        QTRY_COMPARE(account.error(), QString("server"));
+        QTest::qWait(100);
+        QCOMPARE(calls, 2);
+        QCOMPARE(server.requests.size(), third + 3);
+        QCOMPARE(account.state(), QString("signedIn"));
+        QVERIFY(!account.busy());
+    }
+
+    void revokedSessionSignsOut() {
+        QTemporaryDir dir;
+        FakeServer server;
+        server.handler = [&](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/otp")
+                return {200, "{}"};
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1", 0)};
+            if (r.path.startsWith("/auth/v1/token"))
+                return {400, "{\"code\":400,\"error_code\":\"refresh_token_not_found\",\"msg\":\"Invalid Refresh Token\"}"};
+            return {200, "{}"};
+        };
+        const QString store = dir.filePath("account.json");
+        Account account(store, server.url(), "test-key", "test/pengu");
+        signIn(account);
+        bool called = false;
+        account.rpc("me", {}, [&](const QJsonValue &) { called = true; }, true);
+        QTRY_COMPARE(account.state(), QString("signedOut"));
+        QCOMPARE(account.error(), QString("signed_out"));
+        QVERIFY(!called);
+        QVERIFY(!contents(store).contains("r1"));
+        QVERIFY(!contents(store).contains("a1"));
+        QCOMPARE(account.userId(), QString());
+        QVERIFY(!server.paths().contains("/rest/v1/rpc/me"));
+    }
+
+    void networkFailureIsReported() {
+        QTemporaryDir dir;
+        QString url;
+        {
+            FakeServer closed;
+            url = closed.url();
+        }
+        Account account(dir.filePath("account.json"), url, "test-key", "test/pengu");
+        account.sendCode("lena@example.com");
+        QVERIFY(account.busy());
+        QTRY_COMPARE(account.error(), QString("network"));
+        QVERIFY(!account.busy());
+        QCOMPARE(account.state(), QString("signedOut"));
+    }
+
+    void signOutForgetsTheSession() {
+        QTemporaryDir dir;
+        FakeServer server;
+        server.handler = [](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1")};
+            if (r.path.startsWith("/auth/v1/logout"))
+                return {204, ""};
+            return {200, "{}"};
+        };
+        const QString store = dir.filePath("account.json");
+        Account account(store, server.url(), "test-key", "test/pengu");
+        signIn(account);
+        account.signOut();
+        QCOMPARE(account.state(), QString("signedOut"));
+        QCOMPARE(account.userId(), QString());
+        QCOMPARE(account.email(), QString());
+        QTRY_VERIFY(server.paths().contains("/auth/v1/logout?scope=local"));
+        QCOMPARE(server.requests.last().headers.value("authorization"), QString("Bearer a1"));
+        QVERIFY(!contents(store).contains("r1"));
+        Account again(store, server.url(), "test-key", "test/pengu");
+        QCOMPARE(again.state(), QString("signedOut"));
+    }
+
+    void brokenSessionFileIsIgnored() {
+        QTemporaryDir dir;
+        const QString store = dir.filePath("account.json");
+        write(store, "garbage");
+        Account account(store, "http://127.0.0.1:9", "test-key", "test/pengu");
+        QCOMPARE(account.state(), QString("signedOut"));
+
+        // Without a server address the account stays switched off.
+        Account off(dir.filePath("other.json"), "", "", "test/pengu");
+        QVERIFY(!off.configured());
+        off.sendCode("lena@example.com");
+        QCOMPARE(off.state(), QString("signedOut"));
+        QVERIFY(!off.busy());
+
+        write(dir.filePath("server.json"), "{\"url\": \" https://abc.supabase.co/ \", \"key\": \"sb_publishable_x\"}");
+        QCOMPARE(Account::readServer(dir.filePath("server.json")), qMakePair(QString("https://abc.supabase.co"), QString("sb_publishable_x")));
+        QCOMPARE(Account::readServer(dir.filePath("missing.json")), qMakePair(QString(), QString()));
+        // The shipped file is valid JSON; empty until the server is set up.
+        QFile shipped(":/data/server.json");
+        QVERIFY(shipped.open(QIODevice::ReadOnly));
+        QVERIFY(QJsonDocument::fromJson(shipped.readAll()).isObject());
+    }
 
     void themeFallsBack() {
         QTemporaryDir dir;
