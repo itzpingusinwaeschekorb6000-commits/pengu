@@ -11,7 +11,7 @@ Rectangle {
 
     property string section: "habits"  // "habits", "stats", "friends", "settings"
     // The friends list and username are fetched whenever the tab opens.
-    onSectionChanged: if (section === "friends") account.refresh()
+    onSectionChanged: if (section === "friends") { account.refresh(); scanner.prepare() }
     property string tab: "todo"        // "todo", "done", "skipped"
     property var collapsed: ({})
     property bool fabOpen: false

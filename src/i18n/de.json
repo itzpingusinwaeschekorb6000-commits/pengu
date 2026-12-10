@@ -272,5 +272,7 @@
  "Change Username": "Benutzernamen ändern",
  "3 to 20 letters (a–z), digits or _.": "3 bis 20 Buchstaben (a–z), Ziffern oder _.",
  "Delete your account?": "Konto löschen?",
- "Your username and friends are deleted for good. Your island, habits and sardines stay on this device.": "Dein Benutzername und deine Freunde werden endgültig gelöscht. Insel, Gewohnheiten und Sardinen bleiben auf diesem Gerät."
+ "Your username and friends are deleted for good. Your island, habits and sardines stay on this device.": "Dein Benutzername und deine Freunde werden endgültig gelöscht. Insel, Gewohnheiten und Sardinen bleiben auf diesem Gerät.",
+ "Loading your account…": "Dein Konto wird geladen …",
+ "If this takes long, check your internet.": "Wenn das lange dauert, prüfe dein Internet."
 }

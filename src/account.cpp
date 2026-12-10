@@ -155,9 +155,13 @@ bool Account::validUsername(const QString &name) {
 
 void Account::refresh() {
     rpc("me", {}, [this](const QJsonValue &me) {
+        // Only an answer about this very user counts.
+        if (!me.isObject() || me["id"].toString() != m_userId)
+            return;
         const QString name = me["username"].toString();
-        if (name != m_username) {
+        if (name != m_username || !m_usernameKnown) {
             m_username = name;
+            m_usernameKnown = true;
             store();
             emit changed();
         }
@@ -201,6 +205,7 @@ void Account::chooseUsername(const QString &name) {
     }
     rpc("set_username", {{"new_username", username}}, [this](const QJsonValue &result) {
         m_username = result["username"].toString();
+        m_usernameKnown = true;
         store();
         emit changed();
         emit usernameSaved();
@@ -265,6 +270,7 @@ void Account::preview(const QString &state, const QString &username, const QStri
         m_email = "lena@example.com";
         m_userId = "preview";
         m_username = username;
+        m_usernameKnown = true;
         m_friends.clear();
         for (const QString &name : friends)
             m_friends << QVariantMap{{"id", name}, {"username", name}};
@@ -300,6 +306,7 @@ void Account::forgetSession() {
     m_email.clear();
     m_userId.clear();
     m_username.clear();
+    m_usernameKnown = false;
     m_accessToken.clear();
     m_refreshToken.clear();
     m_expiresAt = {};
@@ -319,6 +326,9 @@ void Account::forgetSession() {
 }
 
 void Account::withFreshToken(std::function<void(const QString &)> then) {
+    // Supabase Auth's answers for a session that is gone for good.
+    static const QStringList revoked{"refresh_token_not_found", "refresh_token_already_used",
+                                     "session_not_found", "session_expired", "user_not_found", "user_banned"};
     if (m_expiresAt.isValid() && now().secsTo(m_expiresAt) > RefreshMarginSecs) {
         then({});
         return;
@@ -334,13 +344,16 @@ void Account::withFreshToken(std::function<void(const QString &)> then) {
             takeSession(r.json.toObject());
             for (const auto &then : std::exchange(m_waitingForToken, {}))
                 then({});
-        } else if (r.status >= 400 && r.status < 500) {
+        } else if (r.status == 400 || revoked.contains(r.code())) {
             // The session was ended elsewhere (signed out everywhere, account
             // deleted, refresh token used up): start over with a new code.
             setError("signed_out");
             forgetSession();
         } else {
-            const QString failure = r.status == 0 ? "network" : "server";
+            // Rate limits, a restricted or paused project, no connection:
+            // the session stays, a later try may work.
+            const QString failure = r.status == 0 ? "network"
+                : r.status == 429 || r.code().startsWith("over_") ? "rate_limit" : "server";
             for (const auto &then : std::exchange(m_waitingForToken, {}))
                 then(failure);
         }
@@ -438,6 +451,7 @@ void Account::load() {
         m_state = "signedIn";
         m_email = o.value("email").toString();
         m_username = o.value("username").toString();
+        m_usernameKnown = o.value("usernameKnown").toBool() || !m_username.isEmpty();
         m_expiresAt = QDateTime::fromString(o.value("expiresAt").toString(), Qt::ISODate);
         if (o.contains("friends")) {
             m_friendsKnown = true;
@@ -466,6 +480,7 @@ void Account::store() {
         o["email"] = m_email;
         o["userId"] = m_userId;
         o["username"] = m_username;
+        o["usernameKnown"] = m_usernameKnown;
         o["accessToken"] = m_accessToken;
         o["refreshToken"] = m_refreshToken;
         o["expiresAt"] = m_expiresAt.toString(Qt::ISODate);

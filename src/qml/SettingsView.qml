@@ -109,7 +109,16 @@ Flickable {
                 visible: account.state === "signedIn"
                 title: qsTr("Username")
                 description: account.username !== "" ? "@" + account.username : qsTr("Not chosen yet")
-                PillButton { text: qsTr("Change"); fill: Ui.blue; enabled: !account.busy; onClicked: usernameDialog.open() }
+                PillButton {
+                    text: qsTr("Change")
+                    fill: Ui.blue
+                    enabled: !account.busy
+                    onClicked: {
+                        account.clearError()
+                        usernameField.text = account.username
+                        usernameDialog.open()
+                    }
+                }
             }
             SettingRow {
                 visible: account.state === "signedIn"
@@ -186,28 +195,45 @@ Flickable {
         modal: true
         title: qsTr("Change Username")
         Material.roundedScale: theme.radius
-        onAboutToShow: { usernameField.text = account.username; usernameField.forceActiveFocus() }
-        ColumnLayout {
-            width: 280
+        onOpened: usernameField.forceActiveFocus()
+        // A Column, not a layout: the dialog sizes itself to its implicit size.
+        Column {
             spacing: 6
             TextField {
                 id: usernameField
-                Layout.fillWidth: true
+                width: 280
                 maximumLength: 20
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText
-                onAccepted: usernameDialog.accept()
+                onAccepted: account.chooseUsername(text)
             }
             Label {
-                Layout.fillWidth: true
+                width: 280
                 wrapMode: Text.Wrap
                 color: Ui.dim
                 font.pixelSize: 12
                 text: qsTr("3 to 20 letters (a–z), digits or _.")
             }
+            // Inside the dialog: a message at the bottom would sit behind it.
+            Label {
+                width: 280
+                visible: account.error !== ""
+                wrapMode: Text.Wrap
+                color: "#f0a35e"
+                font.pixelSize: 13
+                text: window.accountError(account.error)
+            }
         }
-        standardButtons: Dialog.Cancel | Dialog.Save
-        // Closes only once the server took the name; errors show as a message.
-        onAccepted: { account.chooseUsername(usernameField.text); open() }
+        // Saving keeps the dialog open until the server took the name, so a
+        // taken name can be changed without typing it again.
+        footer: DialogButtonBox {
+            Button { text: qsTr("Cancel"); flat: true; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
+            Button {
+                text: qsTr("Save")
+                flat: true
+                enabled: !account.busy
+                onClicked: account.chooseUsername(usernameField.text)
+            }
+        }
         Connections {
             target: account
             function onUsernameSaved() { usernameDialog.close() }

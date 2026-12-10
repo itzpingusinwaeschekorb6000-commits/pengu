@@ -3,6 +3,8 @@ package app.pengu.island;
 import android.app.Activity;
 import android.content.Context;
 
+import com.google.android.gms.common.moduleinstall.ModuleInstall;
+import com.google.android.gms.common.moduleinstall.ModuleInstallRequest;
 import com.google.mlkit.vision.barcode.common.Barcode;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanner;
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
@@ -17,6 +19,20 @@ public final class Scanner {
 
     static native void onScanned(String text);
     static native void onFailed();
+
+    // Pengu isn't installed from the Play Store, so nothing fetched the
+    // scanner at install time; ask Play services for it before the first
+    // scan. Without Play services, scanning reports the problem.
+    public static void prepare(Context context) {
+        try {
+            ModuleInstallRequest request = ModuleInstallRequest.newBuilder()
+                    .addApi(GmsBarcodeScanning.getClient(context))
+                    .build();
+            ModuleInstall.getClient(context).installModules(request);
+        } catch (RuntimeException e) {
+            // Nothing to prepare.
+        }
+    }
 
     // Called from C++ with the app's context (the activity).
     public static void scan(Context context) {

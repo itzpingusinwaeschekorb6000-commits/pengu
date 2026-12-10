@@ -55,6 +55,17 @@ bool Scanner::available() const {
 #endif
 }
 
+void Scanner::prepare() {
+#ifdef Q_OS_ANDROID
+    static bool prepared = false;
+    if (prepared)
+        return;
+    prepared = true;
+    QJniObject::callStaticMethod<void>(JavaScanner, "prepare", "(Landroid/content/Context;)V",
+                                       QNativeInterface::QAndroidApplication::context().object());
+#endif
+}
+
 void Scanner::scan() {
 #ifdef Q_OS_ANDROID
     QJniObject::callStaticMethod<void>(JavaScanner, "scan", "(Landroid/content/Context;)V",

@@ -35,6 +35,9 @@ class Account : public QObject {
     Q_PROPERTY(QString pendingEmail READ pendingEmail NOTIFY changed)
     Q_PROPERTY(QString userId READ userId NOTIFY changed)
     Q_PROPERTY(QString username READ username NOTIFY changed)
+    // Whether the username was loaded from the server: an empty username
+    // before that doesn't mean the account has none.
+    Q_PROPERTY(bool usernameKnown READ usernameKnown NOTIFY changed)
     // [{id, username}], sorted by username; kept for showing it offline.
     Q_PROPERTY(QVariantList friends READ friends NOTIFY friendsChanged)
     // What "My QR code" shows, and until when its code works.
@@ -69,6 +72,7 @@ public:
     QString pendingEmail() const { return m_pendingEmail; }
     QString userId() const { return m_userId; }
     QString username() const { return m_username; }
+    bool usernameKnown() const { return m_usernameKnown; }
     QVariantList friends() const { return m_friends; }
     QString friendLink() const { return m_friendLink; }
     QDateTime friendCodeExpires() const { return m_friendCodeExpires; }
@@ -149,6 +153,7 @@ private:
     QString m_error, m_email, m_pendingEmail, m_userId, m_username;
     QString m_accessToken, m_refreshToken;
     QVariantList m_friends;
+    bool m_usernameKnown = false;
     // Whether m_friends came from the server or the store: only then are
     // newcomers news.
     bool m_friendsKnown = false;

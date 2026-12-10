@@ -1328,6 +1328,77 @@ private slots:
         QVERIFY(!contents(store).contains("max"));
     }
 
+    void onlyARevokedSessionSignsOut() {
+        // A rate limit or a restricted project is no reason to sign out.
+        QTemporaryDir dir;
+        FakeServer server;
+        FakeServer::Reply refreshReply{429, "{\"code\":429,\"error_code\":\"over_request_rate_limit\",\"msg\":\"slow down\"}"};
+        server.handler = [&](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/otp")
+                return {200, "{}"};
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1", 0)};
+            if (r.path.startsWith("/auth/v1/token"))
+                return refreshReply;
+            return {200, "{}"};
+        };
+        const QString store = dir.filePath("account.json");
+        Account account(store, server.url(), "test-key", "test/pengu");
+        signIn(account);
+        QTRY_VERIFY(server.paths().contains("/auth/v1/token?grant_type=refresh_token"));
+        QTRY_VERIFY(!account.busy());
+
+        account.rpc("me", {}, [](const QJsonValue &) {});
+        QTRY_COMPARE(account.error(), QString("rate_limit"));
+        QCOMPARE(account.state(), QString("signedIn"));
+        QVERIFY(contents(store).contains("r1"));
+
+        refreshReply = {402, "{\"message\":\"project restricted\"}"};
+        account.rpc("me", {}, [](const QJsonValue &) {});
+        QTRY_COMPARE(account.error(), QString("server"));
+        QCOMPARE(account.state(), QString("signedIn"));
+        QVERIFY(contents(store).contains("r1"));
+    }
+
+    void usernameIsKnownOnlyOnceLoaded() {
+        QTemporaryDir dir;
+        FakeServer server;
+        QHash<QString, FakeServer::Reply> replies;
+        replies["/rest/v1/rpc/me"] = {500, "{\"message\":\"boom\"}"};
+        replies["/rest/v1/rpc/list_friends"] = {200, "[]"};
+        serve(server, replies);
+        const QString store = dir.filePath("account.json");
+        Account account(store, server.url(), "test-key", "test/pengu");
+        signIn(account);
+        // Not loaded (yet, or it failed): not the same as having none, so
+        // the screen doesn't ask for a new name.
+        QVERIFY(!account.usernameKnown());
+        QTRY_VERIFY(server.paths().contains("/rest/v1/rpc/me"));
+        QTest::qWait(100);
+        QVERIFY(!account.usernameKnown());
+
+        replies["/rest/v1/rpc/me"] = {200, "{\"id\":\"u1\",\"username\":null}"};
+        account.refresh();
+        QTRY_VERIFY(account.usernameKnown());
+        QCOMPARE(account.username(), QString());
+
+        replies["/rest/v1/rpc/me"] = {200, "{\"id\":\"u1\",\"username\":\"lena\"}"};
+        account.refresh();
+        QTRY_COMPARE(account.username(), QString("lena"));
+        // Kept across restarts.
+        QVERIFY(Account(store, server.url(), "test-key", "test/pengu").usernameKnown());
+
+        // An answer that isn't about this user changes nothing.
+        replies["/rest/v1/rpc/me"] = {200, "[]"};
+        account.refresh();
+        QTest::qWait(150);
+        replies["/rest/v1/rpc/me"] = {200, "{\"id\":\"someone-else\",\"username\":null}"};
+        account.refresh();
+        QTest::qWait(150);
+        QCOMPARE(account.username(), QString("lena"));
+        QVERIFY(account.usernameKnown());
+    }
+
     void themeFallsBack() {
         QTemporaryDir dir;
         Theme theme(dir.path());

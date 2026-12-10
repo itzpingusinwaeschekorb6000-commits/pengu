@@ -123,9 +123,19 @@ Flickable {
             }
         }
 
+        // ------------------------------------------------- loading the account
+        // Right after signing in on another device: the username isn't
+        // known yet, which is not the same as having none.
+        Card {
+            visible: account.state === "signedIn" && !account.usernameKnown
+            Title { text: qsTr("Loading your account…") }
+            Hint { text: qsTr("If this takes long, check your internet.") }
+            PillButton { Layout.alignment: Qt.AlignRight; text: qsTr("Try again"); fill: Ui.cardHi; onClicked: account.refresh() }
+        }
+
         // ------------------------------------------------- pick a username
         Card {
-            visible: account.state === "signedIn" && account.username === ""
+            visible: account.state === "signedIn" && account.usernameKnown && account.username === ""
             Title { text: qsTr("Pick your username") }
             Hint { text: qsTr("Your friends see this name. 3 to 20 letters (a–z), digits or _.") }
             Field {
