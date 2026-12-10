@@ -1,6 +1,6 @@
 # Pengu upgrade: brainstorm
 
-Last updated: 2026-12-10. **Status: step 1 (account + friends by QR code) is decided and being built; the rest is still brainstorming.** The plan is in [ROADMAP.md](../ROADMAP.md), the design of step 1 in [superpowers/specs/2026-12-10-account-friends-design.md](superpowers/specs/2026-12-10-account-friends-design.md).
+Last updated: 2026-12-10. **Status: step 1 (account + friends by QR code) is built but not live yet, see [NEXT-SESSION.md](NEXT-SESSION.md); the rest is still brainstorming.** The plan is in [ROADMAP.md](../ROADMAP.md), the design of step 1 in [superpowers/specs/2026-12-10-account-friends-design.md](superpowers/specs/2026-12-10-account-friends-design.md).
 
 - ⭐ = your favourite
 - 👤 = your idea or choice
@@ -78,7 +78,7 @@ Good habits earn sardines, doomscrolling costs sardines, and your friends see wh
 
 Building order (in ROADMAP.md):
 
-1. Account + friends by QR code ← now
+1. Account + friends by QR code ← built, server still to set up
 2. Sync between laptop and phone
 3. App blocker + sardine economy + screen time
 4. ⭐ Friends competition (league, duels …)
