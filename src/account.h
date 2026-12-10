@@ -20,7 +20,11 @@
 //
 // Problems end up in `error` as short codes that the QML turns into text:
 // network, server, email_invalid, email_not_authorized, rate_limit,
-// code_wrong, signed_out.
+// code_wrong, signed_out, username_invalid, username_taken, no_username,
+// code_invalid, own_code, not_a_code.
+//
+// Friends are added in person: one shows "My QR code" (a link carrying a
+// short-lived friend code), the other scans it and both are friends.
 class Account : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool configured READ configured CONSTANT)
@@ -31,6 +35,11 @@ class Account : public QObject {
     Q_PROPERTY(QString pendingEmail READ pendingEmail NOTIFY changed)
     Q_PROPERTY(QString userId READ userId NOTIFY changed)
     Q_PROPERTY(QString username READ username NOTIFY changed)
+    // [{id, username}], sorted by username; kept for showing it offline.
+    Q_PROPERTY(QVariantList friends READ friends NOTIFY friendsChanged)
+    // What "My QR code" shows, and until when its code works.
+    Q_PROPERTY(QString friendLink READ friendLink NOTIFY friendCodeChanged)
+    Q_PROPERTY(QDateTime friendCodeExpires READ friendCodeExpires NOTIFY friendCodeChanged)
 
 public:
     // url and key come from src/data/server.json; empty ones switch the
@@ -42,6 +51,14 @@ public:
     static QString storePathFor(const QString &savePath);
     // The server address and publishable key: {url without a trailing /, key}.
     static QPair<QString, QString> readServer(const QString &path = QStringLiteral(":/data/server.json"));
+    // The 32-character friend code in a scanned text (a friend link or the
+    // bare code), lowercase; empty when it isn't one.
+    static QString parseFriendCode(const QString &text);
+    // https://github.com/<repo>/releases/latest#pengu-friend=<code>: Pengu
+    // reads the code, a phone without Pengu opens the download page.
+    static QString friendLinkFor(const QString &repo, const QString &code);
+    static QString normalizeUsername(const QString &name) { return name.trimmed().toLower(); }
+    static bool validUsername(const QString &name);
 
     bool configured() const { return !m_url.isEmpty() && !m_key.isEmpty(); }
     // "signedOut", "codeSent" (waiting for the code from the email) or "signedIn".
@@ -52,6 +69,9 @@ public:
     QString pendingEmail() const { return m_pendingEmail; }
     QString userId() const { return m_userId; }
     QString username() const { return m_username; }
+    QVariantList friends() const { return m_friends; }
+    QString friendLink() const { return m_friendLink; }
+    QDateTime friendCodeExpires() const { return m_friendCodeExpires; }
 
     // Asks the server to email a sign-in code; also "Send again".
     Q_INVOKABLE void sendCode(const QString &email);
@@ -62,6 +82,23 @@ public:
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void clearError();
 
+    // Loads the username and the friends (in the background).
+    Q_INVOKABLE void refresh();
+    Q_INVOKABLE void refreshFriends();
+    // Picks or changes the username: 3-20 of a-z, 0-9 and _.
+    Q_INVOKABLE void chooseUsername(const QString &name);
+    // A fresh code for "My QR code" (valid 10 minutes).
+    Q_INVOKABLE void newFriendCode();
+    // A scanned QR code: makes its owner and the user friends.
+    Q_INVOKABLE void addFriend(const QString &scannedText);
+    Q_INVOKABLE void removeFriend(const QString &id);
+    // Deletes the account with its username and friendships on the server.
+    Q_INVOKABLE void deleteAccount();
+
+    // Shows a state without a server, for the screenshot harness:
+    // "signedOut", "codeSent" or "signedIn", with a username and friends.
+    void preview(const QString &state, const QString &username, const QStringList &friends);
+
     // Calls a database function as the signed-in user. done runs only on
     // success; failures set `error` unless quiet (background refreshes).
     using Done = std::function<void(const QJsonValue &)>;
@@ -69,6 +106,15 @@ public:
 
 signals:
     void changed();
+    void friendsChanged();
+    void friendCodeChanged();
+    // After scanning: added is false when they were friends already.
+    void friendAdded(const QString &username, bool added);
+    // Friends that appeared since the last list (someone scanned the
+    // user's code); not on the first list after signing in.
+    void newFriends(const QStringList &usernames);
+    void usernameSaved();
+    void accountDeleted();
 
 private:
     struct Response {
@@ -92,11 +138,20 @@ private:
     void begin();
     void end();
     void setError(const QString &code);
+    // announce: emit newFriends for newcomers (not for one just scanned).
+    void setFriends(const QVariantList &friends, bool announce = true);
 
     QString m_storePath, m_url, m_key, m_repo;
     QString m_state = "signedOut";
     QString m_error, m_email, m_pendingEmail, m_userId, m_username;
     QString m_accessToken, m_refreshToken;
+    QVariantList m_friends;
+    // Whether m_friends came from the server or the store: only then are
+    // newcomers news.
+    bool m_friendsKnown = false;
+    QString m_friendLink;
+    QDateTime m_friendCodeExpires;
+    bool m_preview = false;
     QDateTime m_expiresAt;
     int m_busy = 0;
     // Counts sign-outs: answers to requests sent before one are dropped.

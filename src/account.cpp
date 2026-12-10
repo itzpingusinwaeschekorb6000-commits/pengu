@@ -93,6 +93,7 @@ void Account::verifyCode(const QString &code) {
         end();
         if (r.ok() && r.json.isObject() && !r.json["access_token"].toString().isEmpty()) {
             takeSession(r.json.toObject());
+            refresh();
             return;
         }
         if (r.status == 0)
@@ -135,6 +136,147 @@ void Account::clearError() {
     emit changed();
 }
 
+// ------------------------------------------------------------------ friends
+
+QString Account::parseFriendCode(const QString &text) {
+    static const QRegularExpression code("(?:^|pengu-friend=)([0-9a-f]{32})$", QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpressionMatch match = code.match(text.trimmed());
+    return match.hasMatch() ? match.captured(1).toLower() : QString();
+}
+
+QString Account::friendLinkFor(const QString &repo, const QString &code) {
+    return "https://github.com/" + repo + "/releases/latest#pengu-friend=" + code;
+}
+
+bool Account::validUsername(const QString &name) {
+    static const QRegularExpression valid("^[a-z0-9_]{3,20}$");
+    return valid.match(name).hasMatch();
+}
+
+void Account::refresh() {
+    rpc("me", {}, [this](const QJsonValue &me) {
+        const QString name = me["username"].toString();
+        if (name != m_username) {
+            m_username = name;
+            store();
+            emit changed();
+        }
+    }, true);
+    refreshFriends();
+}
+
+void Account::refreshFriends() {
+    rpc("list_friends", {}, [this](const QJsonValue &list) {
+        QVariantList friends;
+        for (const QJsonValue &f : list.toArray())
+            friends << QVariantMap{{"id", f["id"].toString()}, {"username", f["username"].toString()}};
+        setFriends(friends);
+    }, true);
+}
+
+void Account::setFriends(const QVariantList &friends, bool announce) {
+    QStringList known, newcomers;
+    for (const QVariant &f : std::as_const(m_friends))
+        known << f.toMap().value("id").toString();
+    for (const QVariant &f : friends)
+        if (!known.contains(f.toMap().value("id").toString()))
+            newcomers << f.toMap().value("username").toString();
+    const bool news = announce && m_friendsKnown && !newcomers.isEmpty();
+    const bool same = m_friendsKnown && friends == m_friends;
+    m_friends = friends;
+    m_friendsKnown = true;
+    if (same)
+        return;
+    store();
+    emit friendsChanged();
+    if (news)
+        emit newFriends(newcomers);
+}
+
+void Account::chooseUsername(const QString &name) {
+    const QString username = normalizeUsername(name);
+    if (!validUsername(username)) {
+        setError("username_invalid");
+        return;
+    }
+    rpc("set_username", {{"new_username", username}}, [this](const QJsonValue &result) {
+        m_username = result["username"].toString();
+        store();
+        emit changed();
+        emit usernameSaved();
+    });
+}
+
+void Account::newFriendCode() {
+    rpc("create_friend_code", {}, [this](const QJsonValue &result) {
+        const QString code = parseFriendCode(result["code"].toString());
+        if (code.isEmpty())
+            return;
+        m_friendLink = friendLinkFor(m_repo, code);
+        m_friendCodeExpires = QDateTime::fromString(result["expires_at"].toString(), Qt::ISODateWithMs);
+        emit friendCodeChanged();
+    });
+}
+
+void Account::addFriend(const QString &scannedText) {
+    const QString code = parseFriendCode(scannedText);
+    if (code.isEmpty()) {
+        setError("not_a_code");
+        return;
+    }
+    rpc("redeem_friend_code", {{"friend_code", code}}, [this](const QJsonValue &result) {
+        const QString id = result["id"].toString();
+        const QString username = result["username"].toString();
+        // Into the list right away, so the next refresh doesn't announce
+        // the friend that was just scanned.
+        QVariantList friends = m_friends;
+        if (!std::any_of(friends.cbegin(), friends.cend(), [&](const QVariant &f) { return f.toMap().value("id") == id; })) {
+            friends << QVariantMap{{"id", id}, {"username", username}};
+            std::sort(friends.begin(), friends.end(), [](const QVariant &a, const QVariant &b) {
+                return a.toMap().value("username").toString() < b.toMap().value("username").toString();
+            });
+            setFriends(friends, false);
+        }
+        emit friendAdded(username, result["added"].toBool());
+        refreshFriends();
+    });
+}
+
+void Account::removeFriend(const QString &id) {
+    rpc("remove_friend", {{"friend_id", id}}, [this, id](const QJsonValue &) {
+        QVariantList friends = m_friends;
+        friends.removeIf([&](const QVariant &f) { return f.toMap().value("id").toString() == id; });
+        setFriends(friends);
+    });
+}
+
+void Account::deleteAccount() {
+    rpc("delete_account", {}, [this](const QJsonValue &) {
+        forgetSession();
+        emit accountDeleted();
+    });
+}
+
+void Account::preview(const QString &state, const QString &username, const QStringList &friends) {
+    m_preview = true;
+    m_state = state;
+    m_pendingEmail = state == "codeSent" ? "lena@example.com" : QString();
+    if (state == "signedIn") {
+        m_email = "lena@example.com";
+        m_userId = "preview";
+        m_username = username;
+        m_friends.clear();
+        for (const QString &name : friends)
+            m_friends << QVariantMap{{"id", name}, {"username", name}};
+        m_friendsKnown = true;
+        m_friendLink = friendLinkFor(m_repo, "0123456789abcdef0123456789abcdef");
+        m_friendCodeExpires = now().addSecs(10 * 60);
+    }
+    emit changed();
+    emit friendsChanged();
+    emit friendCodeChanged();
+}
+
 // ------------------------------------------------------------------ session
 
 void Account::takeSession(const QJsonObject &session) {
@@ -163,9 +305,15 @@ void Account::forgetSession() {
     m_expiresAt = {};
     m_busy = 0;
     m_refreshing = false;
+    m_friends.clear();
+    m_friendsKnown = false;
+    m_friendLink.clear();
+    m_friendCodeExpires = {};
     const auto waiting = std::exchange(m_waitingForToken, {});
     store();
     emit changed();
+    emit friendsChanged();
+    emit friendCodeChanged();
     for (const auto &then : waiting)
         then("signed_out");
 }
@@ -231,8 +379,11 @@ void Account::rpcAttempt(const QString &name, const QJsonObject &args, Done done
                 done(r.json);
                 return;
             }
-            if (!quiet)
-                setError(r.status == 0 ? "network" : "server");
+            if (quiet)
+                return;
+            // The database's own errors (server/schema.sql) keep their names.
+            static const QStringList known{"username_invalid", "username_taken", "no_username", "code_invalid", "own_code"};
+            setError(r.status == 0 ? "network" : known.contains(r.code()) ? r.code() : "server");
         });
     });
 }
@@ -246,6 +397,8 @@ QString Account::Response::code() const {
 }
 
 void Account::post(const QString &path, const QJsonObject &body, const QString &bearer, Handler handler) {
+    if (m_preview)
+        return;
     QNetworkRequest request(QUrl(m_url + path));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("apikey", m_key.toUtf8());
@@ -286,6 +439,12 @@ void Account::load() {
         m_email = o.value("email").toString();
         m_username = o.value("username").toString();
         m_expiresAt = QDateTime::fromString(o.value("expiresAt").toString(), Qt::ISODate);
+        if (o.contains("friends")) {
+            m_friendsKnown = true;
+            for (const QJsonValue &f : o.value("friends").toArray())
+                if (!f["id"].toString().isEmpty())
+                    m_friends << QVariantMap{{"id", f["id"].toString()}, {"username", f["username"].toString()}};
+        }
     } else {
         m_accessToken.clear();
         m_refreshToken.clear();
@@ -310,6 +469,8 @@ void Account::store() {
         o["accessToken"] = m_accessToken;
         o["refreshToken"] = m_refreshToken;
         o["expiresAt"] = m_expiresAt.toString(Qt::ISODate);
+        if (m_friendsKnown)
+            o["friends"] = QJsonArray::fromVariantList(m_friends);
     }
     QDir().mkpath(QFileInfo(m_storePath).absolutePath());
     QSaveFile file(m_storePath);
