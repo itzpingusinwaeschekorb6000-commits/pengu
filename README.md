@@ -21,8 +21,12 @@ damit deine Insel aus.
 - **Bau-Modus:** Gekauftes aus der Leiste wählen und platzieren, verschieben, spiegeln,
   entfernen. Terrain-Platten färben Felder um oder erweitern die Insel ins Wasser.
 - **Statistik:** Level, perfekte Serie, Gesamtzahlen, Heatmap des letzten halben Jahres.
+- **Freunde:** Anmelden mit einem Code per E-Mail (ohne Passwort), Benutzername wählen,
+  „Mein QR-Code“ zeigen – ein Freund scannt ihn mit Pengu auf dem Handy und ihr seid
+  Freunde. Das Konto ist freiwillig; ohne Anmeldung funktioniert alles wie bisher.
 - **Einstellungen:** Desktop-Benachrichtigungen (morgens, abends, pro Habit),
-  strenge Serien, Wochenstart, XP & Sardinen zurücksetzen.
+  strenge Serien, Wochenstart, Konto (abmelden, Benutzername, löschen),
+  XP & Sardinen zurücksetzen.
 
 Pengu folgt der Omarchy-Akzentfarbe, der Fensterrundung und der Systemsprache (Deutsch/Englisch).
 Der Spielstand liegt in `~/.local/share/pengu/pengu.json` und wird atomar geschrieben.
@@ -53,6 +57,22 @@ build/pengu /tmp/test.json   # mit einem Test-Spielstand starten
 
 Neue Shop-Items: Eintrag in `src/data/items.json` + SVG in `src/sprites/`. Neue Vorlagen:
 `src/data/templates.json`. Die Roadmap und geplante Features stehen in [ROADMAP.md](ROADMAP.md).
+
+## Server (Konto und Freunde)
+
+Konto und Freunde laufen über ein kostenloses [Supabase](https://supabase.com)-Projekt.
+Alles für den Server liegt in `server/`:
+
+| Was | Wo |
+|---|---|
+| Tabellen und Funktionen (einmal im SQL-Editor ausführen) | `server/schema.sql` |
+| Einrichtung Schritt für Schritt | [`server/SETUP.md`](server/SETUP.md) |
+| Tests auf einem lokalen Wegwerf-Postgres | `server/test/run` |
+| Server-Adresse und öffentlicher Schlüssel für die App | `src/data/server.json` |
+
+Solange `src/data/server.json` leer ist, zeigt der Freunde-Tab „Freunde kommen bald“.
+Die Anmeldedaten liegen in `account.json` neben dem Spielstand (nur für dich lesbar,
+nicht im Android-Backup), nie in `pengu.json`.
 
 ## Handy (Android) und Updates
 

@@ -51,7 +51,8 @@ eigenes Modul + eigenen Schlüssel im Speicherstand, ohne bestehende Module anzu
 The ideas behind this plan are in [docs/BRAINSTORM.md](docs/BRAINSTORM.md). Goal: good
 habits earn sardines, doomscrolling costs sardines, and friends see who is more locked in.
 
-- [ ] **11. Account + friends by QR code** *(in progress, started 2026-12-10)*
+- [ ] **11. Account + friends by QR code** *(built on branch `account-friends`, 2026-12-10;
+  waiting for the Supabase project, see [server/SETUP.md](server/SETUP.md))*
   Sign in with a 6-digit email code, pick a username, show "My QR code", a friend scans
   it with Pengu on Android and you are friends. Server: Supabase.
   Design: [docs/superpowers/specs/2026-12-10-account-friends-design.md](docs/superpowers/specs/2026-12-10-account-friends-design.md)
