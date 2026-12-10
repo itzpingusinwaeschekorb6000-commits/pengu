@@ -46,6 +46,34 @@ eigenes Modul + eigenen Schlüssel im Speicherstand, ohne bestehende Module anzu
 - [x] **9. Härtung** – eigener Code-Angriff (Grenzfälle, kaputte Speicherstände, Doppelbuchungen, Zeitreisen), Tests, Übersetzungs-Check, Offscreen-Screenshots.
 - [x] **10. Installation** – Arch-Paket, Starter-Eintrag, Icon.
 
+## Next: Pengu goes online (plan from December 2026)
+
+The ideas behind this plan are in [docs/BRAINSTORM.md](docs/BRAINSTORM.md). Goal: good
+habits earn sardines, doomscrolling costs sardines, and friends see who is more locked in.
+
+- [ ] **11. Account + friends by QR code** *(in progress, started 2026-12-10)*
+  Sign in with a 6-digit email code, pick a username, show "My QR code", a friend scans
+  it with Pengu on Android and you are friends. Server: Supabase.
+  Design: [docs/superpowers/specs/2026-12-10-account-friends-design.md](docs/superpowers/specs/2026-12-10-account-friends-design.md)
+- [ ] **12. Sync** – the same habits, sardines and island on laptop and phone, through the
+  account from step 11. Needs rules for changes made offline on both devices.
+- [ ] **13. App blocker + sardine economy + screen time (Android)** – distracting apps are
+  blocked, 15 free minutes a day, then paying sardines to open them (idea: 10 → 20 → 40
+  per 15 minutes, reset at midnight). Screen time per app, today and this week. Levels
+  only through island items.
+- [ ] **14. Friends competition** – lock-in score (0–100, share of your own planned habits
+  done, minus paid scrolling), weekly league with an island trophy, duels with sardine
+  bets, team quest (a shared whale), island visits, the doomscroll penguin. Friends see
+  scores, not habit names.
+- [ ] **15. Timer and amounts + Android extras** – "Read 20 min" with a timer, "Drink 8
+  glasses" with a counter; steps/workouts/sleep through Health Connect, home screen
+  widget, ticking habits off from a notification, Do Not Disturb during a timer.
+  Laptop: work mode, focus timer that pays sardines.
+
+Later, not decided yet: Google sign-in, adding friends by username (with requests),
+opening Pengu from the phone's normal camera app, and the ideas from the "Habits First"
+video listed in BRAINSTORM.md.
+
 ## Bewusst nicht drin (Monke hat es im Video nicht gezeigt) – künftige Features
 
 - Fokus-Sessions (Timer, die Sardinen geben)
