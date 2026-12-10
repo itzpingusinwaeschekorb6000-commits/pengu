@@ -13,6 +13,7 @@ HEADERS += \
     $$PWD/profile.h \
     $$PWD/qrcode.h \
     $$PWD/reminders.h \
+    $$PWD/scanner.h \
     $$PWD/theme.h \
     $$PWD/tilemap.h \
     $$PWD/translator.h \
@@ -29,6 +30,7 @@ SOURCES += \
     $$PWD/profile.cpp \
     $$PWD/qrcode.cpp \
     $$PWD/reminders.cpp \
+    $$PWD/scanner.cpp \
     $$PWD/theme.cpp \
     $$PWD/tilemap.cpp \
     $$PWD/translator.cpp \

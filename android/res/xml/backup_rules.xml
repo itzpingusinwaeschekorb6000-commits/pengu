@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Downloaded updates are not backed up: a 33 MB APK would push the app over Auto Backup's 25 MB limit. -->
+<!-- Downloaded updates are not backed up: a 33 MB APK would push the app over Auto Backup's 25 MB limit.
+     The account's sign-in tokens stay on this phone: a restored phone signs in again. -->
 <full-backup-content>
     <exclude domain="file" path="updates/"/>
+    <exclude domain="file" path="account.json"/>
 </full-backup-content>

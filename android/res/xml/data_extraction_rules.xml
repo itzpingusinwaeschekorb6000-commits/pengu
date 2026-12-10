@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+: downloaded updates are neither backed up nor moved to a new phone. -->
+<!-- Android 12+: downloaded updates and the account's sign-in tokens are neither backed up nor moved to a new phone. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="file" path="updates/"/>
+        <exclude domain="file" path="account.json"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="updates/"/>
+        <exclude domain="file" path="account.json"/>
     </device-transfer>
 </data-extraction-rules>
