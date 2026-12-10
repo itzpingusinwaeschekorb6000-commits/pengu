@@ -933,11 +933,16 @@ private slots:
         account.sendCode("lena@example.com");
         QTRY_COMPARE(account.error(), QString("email_not_authorized"));
 
-        // Checked before anything is sent.
+        // Checked before anything is sent; each failure is reported, also
+        // the same one twice (the screen shows each as a message).
         QTRY_VERIFY(!account.busy());
         const qsizetype sent = server.requests.size();
+        QSignalSpy failures(&account, &Account::failed);
         account.sendCode("nope");
         QCOMPARE(account.error(), QString("email_invalid"));
+        account.sendCode("nope");
+        QCOMPARE(failures.count(), 2);
+        QCOMPARE(failures[1][0].toString(), QString("email_invalid"));
         account.verifyCode("12ab");
         QCOMPARE(account.error(), QString("code_wrong"));
         account.clearError();

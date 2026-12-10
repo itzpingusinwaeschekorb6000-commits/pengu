@@ -497,4 +497,5 @@ void Account::end() {
 void Account::setError(const QString &code) {
     m_error = code;
     emit changed();
+    emit failed(code);
 }

@@ -9,7 +9,10 @@
 #include <QSurfaceFormat>
 #include <QUrl>
 
+#include "account.h"
 #include "game.h"
+#include "qrcode.h"
+#include "scanner.h"
 #include "theme.h"
 #include "tilemap.h"
 #include "translator.h"
@@ -49,8 +52,14 @@ int main(int argc, char *argv[]) {
     QObject::connect(&translator, &Translator::changed, game.reminders(), &Reminders::replan);
     game.load();
     Updater updater;
+    // Online account and friends; switched off while src/data/server.json
+    // has no server in it.
+    const auto server = Account::readServer();
+    Account account(Account::storePathFor(game.savePath()), server.first, server.second);
+    Scanner scanner;
 
     qmlRegisterType<TileMap>("Pengu", 1, 0, "TileMap");
+    qmlRegisterType<QrCode>("Pengu", 1, 0, "QrCode");
     qmlRegisterUncreatableType<Island>("Pengu", 1, 0, "Island", "Provided by the game");
 
     QQmlApplicationEngine engine;
@@ -65,6 +74,8 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("island", game.island());
     context->setContextProperty("reminders", game.reminders());
     context->setContextProperty("updater", &updater);
+    context->setContextProperty("account", &account);
+    context->setContextProperty("scanner", &scanner);
     engine.load(QUrl("qrc:/qml/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;

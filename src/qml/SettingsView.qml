@@ -11,6 +11,9 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
+    // "Sign in" leads to the Friends tab, where signing in happens.
+    signal openFriends()
+
     component Section: Text {
         Layout.topMargin: 14
         color: Ui.dim
@@ -90,9 +93,29 @@ Flickable {
         Section { text: qsTr("ACCOUNT") }
         Group {
             SettingRow {
-                title: qsTr("User ID")
-                description: profile.userId
-                PillButton { text: qsTr("Copy"); fill: Ui.blue; onClicked: { game.copyText(profile.userId); window.toast(qsTr("User ID copied.")) } }
+                visible: account.state !== "signedIn"
+                title: qsTr("Account")
+                description: !account.configured ? qsTr("The Pengu server isn't set up yet.")
+                    : qsTr("Not signed in. Sign in to add friends.")
+                PillButton { visible: account.configured; text: qsTr("Sign in"); fill: Ui.blue; onClicked: settings.openFriends() }
+            }
+            SettingRow {
+                visible: account.state === "signedIn"
+                title: qsTr("Signed in")
+                description: account.email
+                PillButton { text: qsTr("Sign out"); fill: Ui.cardHi; enabled: !account.busy; onClicked: account.signOut() }
+            }
+            SettingRow {
+                visible: account.state === "signedIn"
+                title: qsTr("Username")
+                description: account.username !== "" ? "@" + account.username : qsTr("Not chosen yet")
+                PillButton { text: qsTr("Change"); fill: Ui.blue; enabled: !account.busy; onClicked: usernameDialog.open() }
+            }
+            SettingRow {
+                visible: account.state === "signedIn"
+                title: qsTr("Delete Account")
+                description: qsTr("Removes your account, username and friends from the server. Your island and habits stay on this device.")
+                PillButton { text: qsTr("Delete"); fill: Ui.red; enabled: !account.busy; onClicked: confirmDeleteAccount.open() }
             }
             SettingRow {
                 title: qsTr("Reset XP & Sardines")
@@ -154,5 +177,56 @@ Flickable {
         }
         standardButtons: Dialog.Cancel | Dialog.Reset
         onReset: { profile.resetProgress(); close() }
+    }
+
+    Dialog {
+        id: usernameDialog
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Change Username")
+        Material.roundedScale: theme.radius
+        onAboutToShow: { usernameField.text = account.username; usernameField.forceActiveFocus() }
+        ColumnLayout {
+            width: 280
+            spacing: 6
+            TextField {
+                id: usernameField
+                Layout.fillWidth: true
+                maximumLength: 20
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhPreferLowercase | Qt.ImhNoPredictiveText
+                onAccepted: usernameDialog.accept()
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Ui.dim
+                font.pixelSize: 12
+                text: qsTr("3 to 20 letters (a–z), digits or _.")
+            }
+        }
+        standardButtons: Dialog.Cancel | Dialog.Save
+        // Closes only once the server took the name; errors show as a message.
+        onAccepted: { account.chooseUsername(usernameField.text); open() }
+        Connections {
+            target: account
+            function onUsernameSaved() { usernameDialog.close() }
+        }
+    }
+
+    Dialog {
+        id: confirmDeleteAccount
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        title: qsTr("Delete your account?")
+        Material.roundedScale: theme.radius
+        Label {
+            width: 280
+            wrapMode: Text.Wrap
+            text: qsTr("Your username and friends are deleted for good. Your island, habits and sardines stay on this device.")
+        }
+        standardButtons: Dialog.Cancel | Dialog.Discard
+        onDiscarded: { account.deleteAccount(); close() }
     }
 }

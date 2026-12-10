@@ -3,13 +3,15 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// Habits, stats and settings behind a bottom navigation, like the original.
+// Habits, stats, friends and settings behind a bottom navigation.
 Rectangle {
     id: page
     color: Ui.bg
     signal close()
 
-    property string section: "habits"  // "habits", "stats", "settings"
+    property string section: "habits"  // "habits", "stats", "friends", "settings"
+    // The friends list and username are fetched whenever the tab opens.
+    onSectionChanged: if (section === "friends") account.refresh()
     property string tab: "todo"        // "todo", "done", "skipped"
     property var collapsed: ({})
     property bool fabOpen: false
@@ -28,6 +30,8 @@ Rectangle {
     // Esc and Android's back, called by Main: closes what is open on this
     // page, innermost first. False when nothing was open.
     function back() {
+        if (section === "friends" && friendsView.back())
+            return true
         if (cardMenu.visible)
             cardMenu.close()
         else if (confirmDelete.visible)
@@ -271,10 +275,17 @@ Rectangle {
             Layout.fillHeight: true
             sourceComponent: StatsView {}
         }
+        FriendsView {
+            id: friendsView
+            visible: page.section === "friends"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+        }
         SettingsView {
             visible: page.section === "settings"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            onOpenFriends: page.section = "friends"
         }
 
         // Bottom navigation
@@ -292,6 +303,7 @@ Rectangle {
                     // as a colored emoji.
                     model: [{ id: "habits", icon: "check", name: qsTr("Habits") },
                             { id: "stats", icon: "stats", name: qsTr("Stats") },
+                            { id: "friends", icon: "friends", name: qsTr("Friends") },
                             { id: "settings", icon: "settings", name: qsTr("Settings") }]
                     Item {
                         required property var modelData

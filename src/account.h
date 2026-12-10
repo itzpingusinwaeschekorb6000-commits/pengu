@@ -115,6 +115,9 @@ signals:
     void newFriends(const QStringList &usernames);
     void usernameSaved();
     void accountDeleted();
+    // Every problem as it happens (error keeps the last one), also the same
+    // one twice in a row.
+    void failed(const QString &code);
 
 private:
     struct Response {

@@ -14,7 +14,10 @@
 #include <QMouseEvent>
 #include <QPointingDevice>
 
+#include "account.h"
 #include "game.h"
+#include "qrcode.h"
+#include "scanner.h"
 #include "theme.h"
 #include "tilemap.h"
 #include "translator.h"
@@ -60,9 +63,21 @@ int main(int argc, char *argv[]) {
     game.catalog()->setLanguage(translator.language());
     game.load();
     qmlRegisterType<TileMap>("Pengu", 1, 0, "TileMap");
+    qmlRegisterType<QrCode>("Pengu", 1, 0, "QrCode");
     qmlRegisterUncreatableType<Island>("Pengu", 1, 0, "Island", "Provided by the game");
     // Not configured, so it never goes online; steps can still set its state.
     Updater updater(nullptr, QString());
+    // No server: the Friends tab says it isn't set up. With
+    // PENGU_ACCOUNT_PREVIEW=state[:username[:friend,friend...]] it shows that
+    // state without going online.
+    const QStringList accountPreview = qEnvironmentVariable("PENGU_ACCOUNT_PREVIEW").split(':');
+    const bool previewAccount = !accountPreview.value(0).isEmpty();
+    Account account(Account::storePathFor(args.at(1)), previewAccount ? "http://preview.invalid" : "",
+                    previewAccount ? "preview" : "", "test/pengu");
+    if (previewAccount)
+        account.preview(accountPreview.value(0), accountPreview.value(1),
+                        accountPreview.value(2).split(',', Qt::SkipEmptyParts));
+    Scanner scanner;
     QQmlApplicationEngine engine;
     auto *c = engine.rootContext();
     c->setContextProperty("translator", &translator);
@@ -74,6 +89,8 @@ int main(int argc, char *argv[]) {
     c->setContextProperty("island", game.island());
     c->setContextProperty("reminders", game.reminders());
     c->setContextProperty("updater", &updater);
+    c->setContextProperty("account", &account);
+    c->setContextProperty("scanner", &scanner);
     // PENGU_UPDATE_PREVIEW=available:0.2.99[:0.4] shows the update banner.
     if (const QStringList p = qEnvironmentVariable("PENGU_UPDATE_PREVIEW").split(':'); p.size() >= 2)
         updater.preview(p.at(0), p.at(1), p.value(2).toDouble());
