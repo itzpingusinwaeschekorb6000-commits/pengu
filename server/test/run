@@ -1,0 +1,20 @@
+#!/bin/sh
+# Tests server/schema.sql on a throwaway Postgres in a temporary folder:
+# a stand-in for Supabase's auth schema, then the schema, then the tests.
+# Needs the postgresql package (initdb, postgres, psql); nothing runs as a
+# service and nothing outside the temporary folder is touched.
+set -eu
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+DATA="$(mktemp -d)"
+trap 'pg_ctl -D "$DATA/db" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$DATA"' EXIT INT TERM
+
+initdb -D "$DATA/db" -U postgres --auth=trust --no-sync >/dev/null
+pg_ctl -D "$DATA/db" -o "-k $DATA -c listen_addresses=''" -l "$DATA/log" -w start >/dev/null
+
+run() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -h "$DATA" -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
+run -f "$HERE/auth-stub.sql"
+run -f "$HERE/../schema.sql"
+# Twice: pasting it again in the SQL editor must work too.
+run -f "$HERE/../schema.sql"
+# Query results go nowhere; failures and the final line still show.
+run -o /dev/null -f "$HERE/tests.sql"
