@@ -10,11 +10,13 @@ HEADERS += \
     $$PWD/island.h \
     $$PWD/objectmodel.h \
     $$PWD/profile.h \
+    $$PWD/qrcode.h \
     $$PWD/reminders.h \
     $$PWD/theme.h \
     $$PWD/tilemap.h \
     $$PWD/translator.h \
-    $$PWD/updater.h
+    $$PWD/updater.h \
+    $$PWD/third_party/qrcodegen.hpp
 
 SOURCES += \
     $$PWD/catalog.cpp \
@@ -23,11 +25,13 @@ SOURCES += \
     $$PWD/island.cpp \
     $$PWD/objectmodel.cpp \
     $$PWD/profile.cpp \
+    $$PWD/qrcode.cpp \
     $$PWD/reminders.cpp \
     $$PWD/theme.cpp \
     $$PWD/tilemap.cpp \
     $$PWD/translator.cpp \
-    $$PWD/updater.cpp
+    $$PWD/updater.cpp \
+    $$PWD/third_party/qrcodegen.cpp
 
 RESOURCES += $$PWD/resources.qrc
 

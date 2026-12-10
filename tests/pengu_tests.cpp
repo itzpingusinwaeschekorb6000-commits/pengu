@@ -16,6 +16,7 @@
 #include "habits.h"
 #include "island.h"
 #include "profile.h"
+#include "qrcode.h"
 #include "reminders.h"
 #include "theme.h"
 #include "translator.h"
@@ -38,6 +39,24 @@ class PenguTests : public QObject {
     }
 
 private slots:
+    // ------------------------------------------------------------- qr codes
+
+    void qrModulesHaveFinderPatterns() {
+        const QString link = "https://github.com/test/pengu/releases/latest#pengu-friend=0123456789abcdef0123456789abcdef";
+        const QList<QBitArray> rows = QrCode::modules(link);
+        const int size = rows.size();
+        QVERIFY(size >= 21);
+        QCOMPARE((size - 17) % 4, 0);
+        for (const QBitArray &row : rows)
+            QCOMPARE(row.size(), size);
+        // The three finder squares: dark corners with a light ring inside.
+        QVERIFY(rows[0][0] && rows[0][6] && rows[6][0] && rows[6][6]);
+        QVERIFY(!rows[1][1]);
+        QVERIFY(rows[0][size - 1] && rows[size - 1][0]);
+        QVERIFY(!rows[1][size - 2] && !rows[size - 2][1]);
+        QVERIFY(QrCode::modules(QString()).isEmpty());
+    }
+
     // ---------------------------------------------------------------- profile
 
     void levelCurveMatchesTheOriginal() {
