@@ -9,10 +9,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 
-// Slow answers count as no connection: a paused Supabase project or a dead
-// network must not leave the buttons waiting forever.
 static constexpr int TimeoutMs = 15000;
-// Tokens are renewed when they have less than this left.
 static constexpr int RefreshMarginSecs = 60;
 
 static QDateTime now() { return QDateTime::currentDateTimeUtc(); }
@@ -40,8 +37,6 @@ QPair<QString, QString> Account::readServer(const QString &path) {
     return {url, o.value("key").toString().trimmed()};
 }
 
-// ------------------------------------------------------------------ sign in
-
 void Account::sendCode(const QString &email) {
     if (!configured() || m_state == SignedIn)
         return;
@@ -52,7 +47,6 @@ void Account::sendCode(const QString &email) {
         return;
     }
     begin();
-    // create_user: the first code also creates the account.
     post("/auth/v1/otp", {{"email", address}, {"create_user", true}}, {}, [this, address](const Response &r) {
         end();
         if (r.ok()) {
@@ -101,7 +95,7 @@ void Account::verifyCode(const QString &code) {
         else if (r.status == 429)
             setError("rate_limit");
         else if (r.status >= 400 && r.status < 500)
-            setError("code_wrong");  // wrong, expired or already used
+            setError("code_wrong");
         else
             setError("server");
     });
@@ -123,8 +117,6 @@ void Account::signOut() {
     }
     if (m_state != SignedIn)
         return;
-    // Ends this device's session on the server; the answer doesn't matter,
-    // the session is forgotten here either way.
     post("/auth/v1/logout?scope=local", {}, m_accessToken, [](const Response &) {});
     forgetSession();
 }
@@ -135,8 +127,6 @@ void Account::clearError() {
     m_error.clear();
     emit changed();
 }
-
-// ------------------------------------------------------------------ friends
 
 QString Account::parseFriendCode(const QString &text) {
     static const QRegularExpression code("(?:^|pengu-friend=)([0-9a-f]{32})$", QRegularExpression::CaseInsensitiveOption);
@@ -183,7 +173,6 @@ QString Account::message(const QString &code) {
 
 void Account::refresh() {
     rpc("me", {}, [this](const QJsonValue &me) {
-        // Only an answer about this very user counts.
         if (!me.isObject() || me["id"].toString() != m_userId)
             return;
         const QString name = me["username"].toString();
@@ -262,8 +251,6 @@ void Account::addFriend(const QString &scannedText) {
     rpc("redeem_friend_code", {{"friend_code", code}}, [this](const QJsonValue &result) {
         const QString id = result["id"].toString();
         const QString username = result["username"].toString();
-        // Into the list right away, so the next refresh doesn't announce
-        // the friend that was just scanned.
         QVariantList friends = m_friends;
         if (!std::any_of(friends.cbegin(), friends.cend(), [&](const QVariant &f) { return f.toMap().value("id") == id; })) {
             friends << QVariantMap{{"id", id}, {"username", username}};
@@ -295,8 +282,6 @@ void Account::deleteAccount() {
         emit notice(tr("Your account was deleted."), false);
     });
 }
-
-// ------------------------------------------------------------------ session
 
 void Account::takeSession(const QJsonObject &session) {
     m_accessToken = session.value("access_token").toString();
@@ -339,7 +324,6 @@ void Account::forgetSession() {
 }
 
 void Account::withFreshToken(std::function<void(const QString &)> then) {
-    // Supabase Auth's answers for a session that is gone for good.
     static const QStringList revoked{"refresh_token_not_found", "refresh_token_already_used",
                                      "session_not_found", "session_expired", "user_not_found", "user_banned"};
     if (m_expiresAt.isValid() && now().secsTo(m_expiresAt) > RefreshMarginSecs) {
@@ -358,13 +342,9 @@ void Account::withFreshToken(std::function<void(const QString &)> then) {
             for (const auto &then : std::exchange(m_waitingForToken, {}))
                 then({});
         } else if (r.status == 400 || revoked.contains(r.code())) {
-            // The session was ended elsewhere (signed out everywhere, account
-            // deleted, refresh token used up): start over with a new code.
             setError("signed_out");
             forgetSession();
         } else {
-            // Rate limits, a restricted or paused project, no connection:
-            // the session stays, a later try may work.
             const QString failure = r.status == 0 ? "network"
                 : r.status == 429 || r.code().startsWith("over_") ? "rate_limit" : "server";
             for (const auto &then : std::exchange(m_waitingForToken, {}))
@@ -385,7 +365,7 @@ void Account::rpcAttempt(const QString &name, const QJsonObject &args, Done done
     withFreshToken([this, name, args, done, quiet, retried](const QString &failure) {
         if (!failure.isEmpty()) {
             if (failure == "signed_out")
-                return;  // already reported, busy already reset
+                return;
             if (!quiet) {
                 end();
                 setError(failure);
@@ -394,7 +374,6 @@ void Account::rpcAttempt(const QString &name, const QJsonObject &args, Done done
         }
         post("/rest/v1/rpc/" + name, args, m_accessToken, [this, name, args, done, quiet, retried](const Response &r) {
             if (r.status == 401 && !retried) {
-                // The token was refused before its time: renew it, try once more.
                 m_expiresAt = {};
                 rpcAttempt(name, args, done, quiet, true);
                 return;
@@ -407,14 +386,11 @@ void Account::rpcAttempt(const QString &name, const QJsonObject &args, Done done
             }
             if (quiet)
                 return;
-            // The database's own errors (server/schema.sql) keep their names.
             static const QStringList known{"username_invalid", "username_taken", "no_username", "code_invalid", "own_code"};
             setError(r.status == 0 ? "network" : known.contains(r.code()) ? r.code() : "server");
         });
     });
 }
-
-// ------------------------------------------------------------------ network
 
 QString Account::Response::code() const {
     const QJsonObject o = json.toObject();
@@ -434,20 +410,16 @@ void Account::post(const QString &path, const QJsonObject &body, const QString &
     const int generation = m_generation;
     connect(reply, &QNetworkReply::finished, this, [this, reply, handler, generation] {
         reply->deleteLater();
-        // Signed out meanwhile: the answer belongs to a session that is gone.
         if (generation != m_generation)
             return;
         Response r;
         r.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        // Any JSON value, also a bare string or null; an empty body is null.
         const QByteArray data = reply->readAll().trimmed();
         if (!data.isEmpty())
             r.json = QJsonDocument::fromJson("[" + data + "]").array().first();
         handler(r);
     });
 }
-
-// ------------------------------------------------------------------ storage
 
 void Account::load() {
     QFile file(m_storePath);
@@ -502,7 +474,6 @@ void Account::store() {
     QSaveFile file(m_storePath);
     if (!file.open(QIODevice::WriteOnly))
         return;
-    // Only the user may read the tokens.
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     file.write(QJsonDocument(o).toJson());
     if (file.commit())

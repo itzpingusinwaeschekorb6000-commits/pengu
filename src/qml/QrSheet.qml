@@ -4,9 +4,6 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import Pengu
 
-// "My QR code": a friend scans it with Pengu and you are friends. Each code
-// works for 10 minutes; a new one comes when half of that is over, so a
-// photo of it soon stops working.
 Popup {
     id: sheet
     parent: Overlay.overlay
@@ -15,7 +12,6 @@ Popup {
     padding: 22
     width: Math.min(parent ? parent.width - 32 : 360, 380)
 
-    // Seconds until the shown code is renewed (5 minutes before it expires).
     property int secondsLeft: 0
     property double lastRequest: 0
 
@@ -24,7 +20,6 @@ Popup {
         const left = account.friendLink === "" || isNaN(expires.getTime())
             ? -1 : Math.floor((expires.getTime() - Date.now()) / 1000) - 5 * 60
         secondsLeft = Math.max(0, left)
-        // A new code when this one is half used up, or after a failed try.
         if (left <= 0 && Date.now() - lastRequest > 15000) {
             lastRequest = Date.now()
             account.newFriendCode()
@@ -33,8 +28,6 @@ Popup {
 
     onOpened: { lastRequest = 0; tick() }
 
-    // Once a second for the countdown, every 4 seconds a look whether
-    // someone scanned the code.
     Timer { interval: 1000; repeat: true; running: sheet.opened; onTriggered: sheet.tick() }
     Timer { interval: 4000; repeat: true; running: sheet.opened; onTriggered: account.refreshFriends() }
     Connections {
@@ -43,7 +36,6 @@ Popup {
         function onFriendCodeChanged() { sheet.tick() }
     }
 
-    // Dark around it, so the light card and the code stand out.
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.7) }
 
     background: Rectangle {

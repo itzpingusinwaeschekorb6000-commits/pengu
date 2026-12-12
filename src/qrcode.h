@@ -5,8 +5,6 @@
 #include <QList>
 #include <QQuickPaintedItem>
 
-// Draws a QR code for its text: dark squares on a light background with the
-// quiet border scanners need. "My QR code" shows the account's friend link.
 class QrCode : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged)
@@ -16,7 +14,7 @@ class QrCode : public QQuickPaintedItem {
 public:
     explicit QrCode(QQuickItem *parent = nullptr);
 
-    // The code's squares, row by row (true = dark); empty for empty text.
+    // Row by row, true = dark; empty for empty text.
     static QList<QBitArray> modules(const QString &text);
 
     QString text() const { return m_text; }

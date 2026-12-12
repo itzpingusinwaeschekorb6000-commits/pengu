@@ -40,9 +40,6 @@ static void drag(QQuickWindow *w, QPointF a, QPointF b, Qt::MouseButton button =
     pump(50);
 }
 
-// PENGU_ACCOUNT_PREVIEW=state[:username[:friend,friend...]]: the real account,
-// talking to a fake server, starts in that state ("signedOut", "codeSent" or
-// "signedIn") from a session file in its own folder.
 static void previewAccount(const QStringList &spec, const QString &store, FakeServer &server) {
     const QString state = spec.value(0), username = spec.value(1);
     QJsonArray friends;
@@ -92,7 +89,6 @@ int main(int argc, char *argv[]) {
     setup.themeDirectory = qEnvironmentVariable("PENGU_THEME_DIR", "/nonexistent");
     // Not configured, so it never goes online; steps can still set its state.
     setup.updateRepo.clear();
-    // No server: the Friends tab says it isn't set up.
     setup.friendRepo = "test/pengu";
     FakeServer server;
     QTemporaryDir accountDir;
@@ -111,8 +107,6 @@ int main(int argc, char *argv[]) {
     if (!pengu.show())
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    // Steps see the window (and its QML functions), the game objects and
-    // the account.
     const QList<QPair<const char *, QObject *>> globals{
         {"window", window},          {"habits", game.habits()},         {"island", game.island()},
         {"profile", game.profile()}, {"account", &pengu.account()},     {"root", window->contentItem()}};

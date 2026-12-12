@@ -9,21 +9,17 @@
 #include "translator.h"
 #include "updater.h"
 
-// Everything the QML sees, built and wired together in one place: Pengu and
-// the screenshot harness both start from here, so they show the same app and
-// a new part is added once.
 class App {
 public:
     struct Setup {
         QString savePath;       // Empty: the default save.
         QString themeDirectory; // Empty: the current Omarchy theme.
-        // Where updates and friend links come from; an empty updateRepo
-        // never goes online.
+        // An empty updateRepo never goes online.
         QString updateRepo = QStringLiteral(PENGU_REPO);
         QString friendRepo = QStringLiteral(PENGU_REPO);
-        // The Supabase server; empty switches the online account off.
+        // Empty switches the online account off.
         QString serverUrl, serverKey;
-        QString accountStore; // Empty: account.json next to the save.
+        QString accountStore;   // Empty: account.json next to the save.
     };
 
     // Needs the QGuiApplication; installs the translator on it.
@@ -46,6 +42,5 @@ private:
     Updater m_updater;
     Account m_account;
     Scanner m_scanner;
-    // Last, so it is destroyed first, while the objects it shows still exist.
     QQmlApplicationEngine m_engine;
 };

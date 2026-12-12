@@ -4,7 +4,6 @@
 
 #include "third_party/qrcodegen.hpp"
 
-// Scanners need a light border of four squares around the code.
 static constexpr int QuietZone = 4;
 
 QrCode::QrCode(QQuickItem *parent) : QQuickPaintedItem(parent) {
@@ -14,7 +13,6 @@ QrCode::QrCode(QQuickItem *parent) : QQuickPaintedItem(parent) {
 QList<QBitArray> QrCode::modules(const QString &text) {
     if (text.isEmpty())
         return {};
-    // Medium error correction: still readable when a phone screen reflects.
     const QByteArray utf8 = text.toUtf8();
     const auto code = qrcodegen::QrCode::encodeText(utf8.constData(), qrcodegen::QrCode::Ecc::MEDIUM);
     const int size = code.getSize();
@@ -61,8 +59,6 @@ void QrCode::paint(QPainter *painter) {
     const int size = m_modules.size();
     if (size == 0)
         return;
-    // Whole pixels per square keep the edges sharp; what is left over goes
-    // around the code.
     const int cells = size + 2 * QuietZone;
     const qreal cell = qMax<qreal>(1, std::floor(side / cells));
     const qreal origin = (side - cell * size) / 2;

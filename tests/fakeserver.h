@@ -1,8 +1,5 @@
 #pragma once
 
-// A tiny HTTP/1.1 server on localhost that stands in for Supabase in the
-// account tests: it records every request and answers with the handler.
-
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -15,7 +12,7 @@ class FakeServer : public QTcpServer {
 public:
     struct Request {
         QString method, path;
-        QHash<QString, QString> headers;  // lowercase names
+        QHash<QString, QString> headers;
         QByteArray body;
         QJsonObject json() const { return QJsonDocument::fromJson(body).object(); }
     };
@@ -49,7 +46,6 @@ private:
         connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
         connect(socket, &QTcpSocket::readyRead, socket, [this, socket, buffer] {
             buffer->append(socket->readAll());
-            // Several requests may arrive on one kept-alive connection.
             for (;;) {
                 const qsizetype end = buffer->indexOf("\r\n\r\n");
                 if (end < 0)

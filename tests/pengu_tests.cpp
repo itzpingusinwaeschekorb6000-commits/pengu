@@ -35,7 +35,6 @@ class PenguTests : public QObject {
     static QString iso(const QDate &d) { return d.toString(Qt::ISODate); }
 
 private slots:
-    // ------------------------------------------------------------- qr codes
 
     void qrModulesHaveFinderPatterns() {
         const QString link = "https://github.com/test/pengu/releases/latest#pengu-friend=0123456789abcdef0123456789abcdef";
@@ -45,7 +44,6 @@ private slots:
         QCOMPARE((size - 17) % 4, 0);
         for (const QBitArray &row : rows)
             QCOMPARE(row.size(), size);
-        // The three finder squares: dark corners with a light ring inside.
         QVERIFY(rows[0][0] && rows[0][6] && rows[6][0] && rows[6][6]);
         QVERIFY(!rows[1][1]);
         QVERIFY(rows[0][size - 1] && rows[size - 1][0]);
@@ -130,7 +128,7 @@ private slots:
         QVERIFY(book.setStatus(id, iso(today), ""));
         QCOMPARE(p.fish(), 0);
         QCOMPARE(p.xp(), 0);
-        QCOMPARE(paid.size(), 2); // Refunds are no payout.
+        QCOMPARE(paid.size(), 2);
     }
 
     void refundUsesWhatWasPaid() {

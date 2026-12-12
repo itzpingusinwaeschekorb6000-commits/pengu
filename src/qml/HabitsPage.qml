@@ -3,14 +3,12 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// Habits, stats, friends and settings behind a bottom navigation.
 Rectangle {
     id: page
     color: Ui.bg
     signal close()
 
-    property string section: "habits"  // "habits", "stats", "friends", "settings"
-    // The friends list and username are fetched whenever the tab opens.
+    property string section: "habits"
     onSectionChanged: if (section === "friends") { account.refresh(); scanner.prepare() }
     property string tab: "todo"        // "todo", "done", "skipped"
     property var collapsed: ({})

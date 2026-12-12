@@ -87,7 +87,7 @@ public:
 signals:
     void changed(); // Anything shown changed, including the day being viewed.
     void edited();  // Habits or the log changed: something to save and replan.
-    // A habit was ticked done and paid out this many sardines (the "+N").
+    // A habit was ticked done and paid out this many sardines.
     void paidOut(int fish);
 
 private:

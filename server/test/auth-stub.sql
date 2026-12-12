@@ -14,8 +14,6 @@ create table auth.users (
     email text
 );
 
--- Supabase reads the signed-in user's id from the request's JWT; the tests
--- set it with: set request.jwt.claim.sub = '<uuid>'.
 create function auth.uid() returns uuid
 language sql stable
 as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;

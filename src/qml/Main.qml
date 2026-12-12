@@ -29,12 +29,10 @@ ApplicationWindow {
 
     function toast(text, isError) { toaster.show(text, isError) }
 
-    // What happens to the account shows up as a message, wherever you are.
     Connections {
         target: account
         function onNotice(text, isError) { window.toast(text, isError) }
     }
-    // The "+N" shows what a tick really paid: nothing if it was refused.
     Connections {
         target: habits
         function onPaidOut(fish) { reward.show(fish) }

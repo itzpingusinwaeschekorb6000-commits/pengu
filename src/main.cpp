@@ -31,8 +31,6 @@ int main(int argc, char *argv[]) {
     // A save path argument makes it easy to try things on a scratch island.
     if (app.arguments().size() > 1)
         setup.savePath = app.arguments().at(1);
-    // Online account and friends; switched off while src/data/server.json
-    // has no server in it.
     std::tie(setup.serverUrl, setup.serverKey) = Account::readServer();
     App pengu(setup);
     if (!pengu.show())

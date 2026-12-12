@@ -12,7 +12,6 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
-    // "Sign in" leads to the Friends tab, where signing in happens.
     signal openFriends()
 
     component Section: Text {
@@ -197,7 +196,6 @@ Flickable {
         title: qsTr("Change Username")
         Material.roundedScale: theme.radius
         onOpened: usernameField.forceActiveFocus()
-        // A Column, not a layout: the dialog sizes itself to its implicit size.
         Column {
             spacing: 6
             TextField {
@@ -214,7 +212,6 @@ Flickable {
                 font.pixelSize: 12
                 text: qsTr("3 to 20 letters (a–z), digits or _.")
             }
-            // Inside the dialog: a message at the bottom would sit behind it.
             Label {
                 width: 280
                 visible: account.error !== ""
@@ -224,8 +221,6 @@ Flickable {
                 text: account.errorMessage
             }
         }
-        // Saving keeps the dialog open until the server took the name, so a
-        // taken name can be changed without typing it again.
         footer: DialogButtonBox {
             Button { text: qsTr("Cancel"); flat: true; DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             Button {

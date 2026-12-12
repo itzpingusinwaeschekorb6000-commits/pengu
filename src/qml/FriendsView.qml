@@ -4,8 +4,6 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 import Pengu
 
-// The account and the friends: sign in with a code from an email, pick a
-// username, show "My QR code" or scan a friend's.
 Flickable {
     id: view
     contentHeight: column.implicitHeight + 40
@@ -13,16 +11,12 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
 
-    // The one card that shows, step by step. "loading": right after signing
-    // in on another device the username isn't known yet, which is not the
-    // same as having none.
     readonly property string stage: !account.configured ? "unavailable"
         : account.state === Account.SignedOut ? "signedOut"
         : account.state === Account.CodeSent ? "codeSent"
         : !account.usernameKnown ? "loading"
         : account.username === "" ? "pickUsername" : "ready"
 
-    // Esc and Android's back: closes the QR code or a question first.
     function back() {
         if (qrSheet.opened)
             qrSheet.close()
@@ -75,14 +69,12 @@ Flickable {
         y: 20
         spacing: 12
 
-        // ------------------------------------------------- not set up
         Card {
             visible: view.stage === "unavailable"
             Title { text: qsTr("Friends are coming soon") }
             Hint { text: qsTr("Friends need the Pengu server, and it isn't set up yet. Everything else works as before.") }
         }
 
-        // ------------------------------------------------- signed out
         Card {
             visible: view.stage === "signedOut"
             Title { text: qsTr("Sign in to add friends") }
@@ -104,7 +96,6 @@ Flickable {
             }
         }
 
-        // ------------------------------------------------- code sent
         Card {
             visible: view.stage === "codeSent"
             Title { text: qsTr("Check your email") }
@@ -133,7 +124,6 @@ Flickable {
             }
         }
 
-        // ------------------------------------------------- loading the account
         Card {
             visible: view.stage === "loading"
             Title { text: qsTr("Loading your account…") }
@@ -141,7 +131,6 @@ Flickable {
             PillButton { Layout.alignment: Qt.AlignRight; text: qsTr("Try again"); fill: Ui.cardHi; onClicked: account.refresh() }
         }
 
-        // ------------------------------------------------- pick a username
         Card {
             visible: view.stage === "pickUsername"
             Title { text: qsTr("Pick your username") }
@@ -163,7 +152,6 @@ Flickable {
             }
         }
 
-        // ------------------------------------------------- signed in
         ColumnLayout {
             visible: view.stage === "ready"
             Layout.fillWidth: true

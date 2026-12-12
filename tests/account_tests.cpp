@@ -1,6 +1,3 @@
-// Tests for the online account against a fake Supabase server: signing in,
-// staying signed in, usernames and friends, and what goes wrong.
-
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -15,7 +12,6 @@
 class AccountTests : public QObject {
     Q_OBJECT
 
-    // What Supabase answers when a code is right: a session for user u1.
     static QByteArray session(const QString &access, const QString &refresh, int expiresIn = 3600) {
         const QJsonObject user{{"id", "u1"}, {"email", "lena@example.com"}};
         return QJsonDocument(QJsonObject{{"access_token", access}, {"token_type", "bearer"},
@@ -23,7 +19,6 @@ class AccountTests : public QObject {
                                          {"user", user}}).toJson(QJsonDocument::Compact);
     }
 
-    // Signs in through the fake server's /otp and /verify.
     static void signIn(Account &account) {
         account.sendCode("lena@example.com");
         QTRY_COMPARE(account.state(), Account::CodeSent);
@@ -36,7 +31,6 @@ class AccountTests : public QObject {
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
     }
 
-    // A fake Supabase whose database answers come from `replies`, by path.
     static void serve(FakeServer &server, QHash<QString, FakeServer::Reply> &replies) {
         server.handler = [&replies](const FakeServer::Request &r) -> FakeServer::Reply {
             if (r.path == "/auth/v1/verify")
@@ -87,7 +81,6 @@ private slots:
         QVERIFY(!account.busy());
         QCOMPARE(account.error(), QString());
 
-        // Still signed in after a restart, from a file only the user can read.
         Account again(store, server.url(), "test-key", "test/pengu");
         QCOMPARE(again.state(), Account::SignedIn);
         QCOMPARE(again.userId(), QString("u1"));
@@ -124,8 +117,6 @@ private slots:
         account.sendCode("lena@example.com");
         QTRY_COMPARE(account.error(), QString("email_not_authorized"));
 
-        // Checked before anything is sent; each failure is reported, also
-        // the same one twice (the screen shows each as a message).
         QTRY_VERIFY(!account.busy());
         const qsizetype sent = server.requests.size();
         QSignalSpy notices(&account, &Account::notice);
@@ -171,8 +162,6 @@ private slots:
         Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
         signIn(account);
 
-        // Signing in loads the username and friends, but the token has
-        // already expired: one refresh serves both calls.
         QTRY_COMPARE(server.paths().count("/rest/v1/rpc/list_friends"), 1);
         QTRY_COMPARE(server.paths().count("/rest/v1/rpc/me"), 1);
         QCOMPARE(server.paths().count("/auth/v1/token?grant_type=refresh_token"), 1);
@@ -185,14 +174,12 @@ private slots:
             }
         }
 
-        // A valid token is used as it is.
         QTRY_VERIFY(!account.busy());
         const qsizetype before = server.requests.size();
         account.chooseUsername("lena");
         QTRY_COMPARE(account.username(), QString("lena"));
         QCOMPARE(server.paths().mid(before), QStringList{"/rest/v1/rpc/set_username"});
 
-        // A 401 refreshes once and tries again.
         rejectA2 = true;
         refreshed = "a3";
         const qsizetype second = server.requests.size();
@@ -201,7 +188,6 @@ private slots:
         QCOMPARE(server.paths().mid(second), (QStringList{"/rest/v1/rpc/set_username", "/auth/v1/token?grant_type=refresh_token", "/rest/v1/rpc/set_username"}));
         QCOMPARE(server.requests.last().headers.value("authorization"), QString("Bearer a3"));
 
-        // A second 401 is an error, not a loop.
         rejectAll = true;
         const qsizetype third = server.requests.size();
         account.chooseUsername("lena3");
@@ -227,7 +213,6 @@ private slots:
         };
         const QString store = dir.filePath("account.json");
         Account account(store, server.url(), "test-key", "test/pengu");
-        // Signing in loads the username, which needs a refresh first.
         signIn(account);
         QTRY_COMPARE(account.state(), Account::SignedOut);
         QCOMPARE(account.error(), QString("signed_out"));
@@ -284,7 +269,6 @@ private slots:
         Account account(store, "http://127.0.0.1:9", "test-key", "test/pengu");
         QCOMPARE(account.state(), Account::SignedOut);
 
-        // Without a server address the account stays switched off.
         Account off(dir.filePath("other.json"), "", "", "test/pengu");
         QVERIFY(!off.configured());
         off.sendCode("lena@example.com");
@@ -294,7 +278,6 @@ private slots:
         write(dir.filePath("server.json"), "{\"url\": \" https://abc.supabase.co/ \", \"key\": \"sb_publishable_x\"}");
         QCOMPARE(Account::readServer(dir.filePath("server.json")), qMakePair(QString("https://abc.supabase.co"), QString("sb_publishable_x")));
         QCOMPARE(Account::readServer(dir.filePath("missing.json")), qMakePair(QString(), QString()));
-        // The shipped file is valid JSON; empty until the server is set up.
         QFile shipped(":/data/server.json");
         QVERIFY(shipped.open(QIODevice::ReadOnly));
         QVERIFY(QJsonDocument::fromJson(shipped.readAll()).isObject());
@@ -352,7 +335,6 @@ private slots:
         const QString store = dir.filePath("account.json");
         Account account(store, server.url(), "test-key", "test/pengu");
         signIn(account);
-        // Signing in loads the username and the friends.
         QTRY_VERIFY(server.paths().contains("/rest/v1/rpc/list_friends"));
         QVERIFY(server.paths().contains("/rest/v1/rpc/me"));
         QCOMPARE(account.username(), QString());
@@ -437,7 +419,6 @@ private slots:
         QTRY_COMPARE(account.friends().size(), 1);
         QCOMPARE(account.friends()[0].toMap().value("username").toString(), QString("lena"));
         QCOMPARE(account.friends()[0].toMap().value("id").toString(), QString("u2"));
-        // The friend you just scanned is not announced a second time.
         QTest::qWait(100);
         QCOMPARE(announced.count(), 0);
 
@@ -461,7 +442,6 @@ private slots:
         Account account(store, server.url(), "test-key", "test/pengu");
         QSignalSpy announced(&account, &Account::newFriends);
         signIn(account);
-        // The first list after signing in is not news.
         QTRY_COMPARE(account.friends().size(), 1);
         QCOMPARE(announced.count(), 0);
 
@@ -470,7 +450,6 @@ private slots:
         QTRY_COMPARE(account.friends().size(), 2);
         QCOMPARE(announced.count(), 1);
         QCOMPARE(announced[0][0].toStringList(), QStringList{"max"});
-        // Kept for showing the list before the server answers.
         QCOMPARE(Account(store, server.url(), "test-key", "test/pengu").friends().size(), 2);
 
         replies["/rest/v1/rpc/list_friends"] = {200, "[{\"id\":\"u2\",\"username\":\"max\"}]"};
@@ -510,7 +489,6 @@ private slots:
         signIn(account);
         QTRY_COMPARE(account.friends().size(), 1);
 
-        // A failure keeps the account.
         account.deleteAccount();
         QTRY_COMPARE(account.error(), QString("server"));
         QCOMPARE(account.state(), Account::SignedIn);
@@ -526,7 +504,6 @@ private slots:
     }
 
     void onlyARevokedSessionSignsOut() {
-        // A rate limit or a restricted project is no reason to sign out.
         QTemporaryDir dir;
         FakeServer server;
         FakeServer::Reply refreshReply{429, "{\"code\":429,\"error_code\":\"over_request_rate_limit\",\"msg\":\"slow down\"}"};
@@ -567,8 +544,6 @@ private slots:
         const QString store = dir.filePath("account.json");
         Account account(store, server.url(), "test-key", "test/pengu");
         signIn(account);
-        // Not loaded (yet, or it failed): not the same as having none, so
-        // the screen doesn't ask for a new name.
         QVERIFY(!account.usernameKnown());
         QTRY_VERIFY(server.paths().contains("/rest/v1/rpc/me"));
         QTest::qWait(100);
@@ -582,10 +557,8 @@ private slots:
         replies["/rest/v1/rpc/me"] = {200, "{\"id\":\"u1\",\"username\":\"lena\"}"};
         account.refresh();
         QTRY_COMPARE(account.username(), QString("lena"));
-        // Kept across restarts.
         QVERIFY(Account(store, server.url(), "test-key", "test/pengu").usernameKnown());
 
-        // An answer that isn't about this user changes nothing.
         replies["/rest/v1/rpc/me"] = {200, "[]"};
         account.refresh();
         QTest::qWait(150);

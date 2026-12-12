@@ -5,7 +5,6 @@ import QtQuick.Shapes
 // Android's fonts lack symbols like ✕ ▾ ▴ and show empty boxes instead.
 Item {
     id: icon
-    // "close", "down", "up", "plus", "check", "stats", "settings", "friends"
     property string name: "close"
     property color color: Ui.text
     property real lineWidth: 2.4
@@ -21,7 +20,6 @@ Item {
         check: "M 5 12 L 10 17 L 19 7",
         stats: "M 6 19 L 6 12 M 12 19 L 12 5 M 18 19 L 18 9",  // Bar chart
         settings: "M 4 7 L 20 7 M 4 17 L 20 17 M 9 4 L 9 10 M 15 14 L 15 20",  // Sliders
-        // Two people: heads and shoulders.
         friends: "M 12 7.5 A 3.5 3.5 0 1 1 5 7.5 A 3.5 3.5 0 1 1 12 7.5 M 2.5 20 C 2.5 14.5 14.5 14.5 14.5 20 M 15 4.3 A 3.3 3.3 0 0 1 15 10.7 M 17.5 14.5 C 20 15.2 21.5 17 21.5 20"
     })
 

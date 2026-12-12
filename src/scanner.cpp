@@ -9,7 +9,6 @@
 namespace {
 constexpr const char *JavaScanner = "app/pengu/island/Scanner";
 
-// The one scanner the app has; Java's answers go to it.
 QPointer<Scanner> current;
 
 // Java calls these on Android's main thread: hand the result over to Qt's.
