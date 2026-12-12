@@ -973,14 +973,15 @@ private slots:
                 return {200, session("a1", "r1", 0)};
             if (r.path == "/auth/v1/token?grant_type=refresh_token")
                 return {200, session(refreshed, "r-" + refreshed)};
-            if (r.path == "/rest/v1/rpc/me") {
-                const QString bearer = r.headers.value("authorization");
-                if (rejectAll || (rejectA2 && bearer == "Bearer a2"))
-                    return {401, "{\"code\":\"PGRST303\",\"message\":\"JWT expired\"}"};
+            const QString bearer = r.headers.value("authorization");
+            if (r.path.startsWith("/rest/") && (rejectAll || (rejectA2 && bearer == "Bearer a2")))
+                return {401, "{\"code\":\"PGRST303\",\"message\":\"JWT expired\"}"};
+            if (r.path == "/rest/v1/rpc/me")
                 return {200, "{\"id\":\"u1\",\"username\":null}"};
-            }
             if (r.path == "/rest/v1/rpc/list_friends")
                 return {200, "[]"};
+            if (r.path == "/rest/v1/rpc/set_username")
+                return {200, QJsonDocument(QJsonObject{{"username", r.json().value("new_username")}}).toJson()};
             return {404, "{}"};
         };
         Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
@@ -1001,30 +1002,28 @@ private slots:
         }
 
         // A valid token is used as it is.
+        QTRY_VERIFY(!account.busy());
         const qsizetype before = server.requests.size();
-        QJsonValue result;
-        int calls = 0;
-        account.rpc("me", {}, [&](const QJsonValue &v) { result = v; ++calls; });
-        QTRY_COMPARE(calls, 1);
-        QCOMPARE(server.paths().mid(before), QStringList{"/rest/v1/rpc/me"});
-        QCOMPARE(result.toObject().value("id").toString(), QString("u1"));
+        account.chooseUsername("lena");
+        QTRY_COMPARE(account.username(), QString("lena"));
+        QCOMPARE(server.paths().mid(before), QStringList{"/rest/v1/rpc/set_username"});
 
         // A 401 refreshes once and tries again.
         rejectA2 = true;
         refreshed = "a3";
         const qsizetype second = server.requests.size();
-        account.rpc("me", {}, [&](const QJsonValue &) { ++calls; });
-        QTRY_COMPARE(calls, 2);
-        QCOMPARE(server.paths().mid(second), (QStringList{"/rest/v1/rpc/me", "/auth/v1/token?grant_type=refresh_token", "/rest/v1/rpc/me"}));
+        account.chooseUsername("lena2");
+        QTRY_COMPARE(account.username(), QString("lena2"));
+        QCOMPARE(server.paths().mid(second), (QStringList{"/rest/v1/rpc/set_username", "/auth/v1/token?grant_type=refresh_token", "/rest/v1/rpc/set_username"}));
         QCOMPARE(server.requests.last().headers.value("authorization"), QString("Bearer a3"));
 
         // A second 401 is an error, not a loop.
         rejectAll = true;
         const qsizetype third = server.requests.size();
-        account.rpc("me", {}, [&](const QJsonValue &) { ++calls; });
+        account.chooseUsername("lena3");
         QTRY_COMPARE(account.error(), QString("server"));
         QTest::qWait(100);
-        QCOMPARE(calls, 2);
+        QCOMPARE(account.username(), QString("lena2"));
         QCOMPARE(server.requests.size(), third + 3);
         QCOMPARE(account.state(), QString("signedIn"));
         QVERIFY(!account.busy());
@@ -1044,12 +1043,11 @@ private slots:
         };
         const QString store = dir.filePath("account.json");
         Account account(store, server.url(), "test-key", "test/pengu");
+        // Signing in loads the username, which needs a refresh first.
         signIn(account);
-        bool called = false;
-        account.rpc("me", {}, [&](const QJsonValue &) { called = true; }, true);
         QTRY_COMPARE(account.state(), QString("signedOut"));
         QCOMPARE(account.error(), QString("signed_out"));
-        QVERIFY(!called);
+        QVERIFY(!account.usernameKnown());
         QVERIFY(!contents(store).contains("r1"));
         QVERIFY(!contents(store).contains("a1"));
         QCOMPARE(account.userId(), QString());
@@ -1376,13 +1374,13 @@ private slots:
         QTRY_VERIFY(server.paths().contains("/auth/v1/token?grant_type=refresh_token"));
         QTRY_VERIFY(!account.busy());
 
-        account.rpc("me", {}, [](const QJsonValue &) {});
+        account.chooseUsername("lena");
         QTRY_COMPARE(account.error(), QString("rate_limit"));
         QCOMPARE(account.state(), QString("signedIn"));
         QVERIFY(contents(store).contains("r1"));
 
         refreshReply = {402, "{\"message\":\"project restricted\"}"};
-        account.rpc("me", {}, [](const QJsonValue &) {});
+        account.chooseUsername("lena");
         QTRY_COMPARE(account.error(), QString("server"));
         QCOMPARE(account.state(), QString("signedIn"));
         QVERIFY(contents(store).contains("r1"));

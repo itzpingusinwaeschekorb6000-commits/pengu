@@ -11,7 +11,8 @@ App::App(const Setup &setup)
     : m_theme(setup.themeDirectory),
       m_game(setup.savePath),
       m_updater(nullptr, setup.updateRepo),
-      m_account(Account::storePathFor(m_game.savePath()), setup.serverUrl, setup.serverKey, setup.friendRepo) {
+      m_account(setup.accountStore.isEmpty() ? Account::storePathFor(m_game.savePath()) : setup.accountStore,
+                setup.serverUrl, setup.serverKey, setup.friendRepo) {
     // Installed before anything is translated, and every qsTr() binding is
     // re-evaluated when the Omarchy language changes.
     QCoreApplication::installTranslator(&m_translator);

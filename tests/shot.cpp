@@ -3,18 +3,23 @@
 // Usage: shot <save.json> <out.png> [width height] [js step]... ; a step of
 // "wait:<ms>" pauses, "png:<file>" grabs an extra picture.
 
+#include <QDateTime>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QJSValue>
+#include <QJsonArray>
 #include <QTimer>
 #include <QMouseEvent>
 #include <QPointingDevice>
+#include <QTemporaryDir>
 
 #include "app.h"
+#include "fakeserver.h"
 
 static void pump(int ms);
 
@@ -33,6 +38,39 @@ static void drag(QQuickWindow *w, QPointF a, QPointF b, Qt::MouseButton button =
     }
     mouse(w, QEvent::MouseButtonRelease, b, button, Qt::NoButton);
     pump(50);
+}
+
+// PENGU_ACCOUNT_PREVIEW=state[:username[:friend,friend...]]: the real account,
+// talking to a fake server, starts in that state ("signedOut", "codeSent" or
+// "signedIn") from a session file in its own folder.
+static void previewAccount(const QStringList &spec, const QString &store, FakeServer &server) {
+    const QString state = spec.value(0), username = spec.value(1);
+    QJsonArray friends;
+    for (const QString &name : spec.value(2).split(',', Qt::SkipEmptyParts))
+        friends << QJsonObject{{"id", name}, {"username", name}};
+    QJsonObject session{{"pendingEmail", "lena@example.com"}, {"codeSent", state == "codeSent"}};
+    if (state == "signedIn")
+        session = {{"userId", "preview"}, {"email", "lena@example.com"}, {"username", username},
+                   {"usernameKnown", true}, {"accessToken", "preview"}, {"refreshToken", "preview"},
+                   {"expiresAt", QDateTime::currentDateTimeUtc().addDays(1).toString(Qt::ISODate)},
+                   {"friends", friends}};
+    if (state != "signedOut") {
+        QFile file(store);
+        if (file.open(QIODevice::WriteOnly))
+            file.write(QJsonDocument(session).toJson());
+    }
+    server.handler = [username, friends](const FakeServer::Request &r) -> FakeServer::Reply {
+        QJsonValue answer = QJsonObject{};
+        if (r.path == "/rest/v1/rpc/me")
+            answer = QJsonObject{{"id", "preview"}, {"username", username}};
+        else if (r.path == "/rest/v1/rpc/list_friends")
+            answer = friends;
+        else if (r.path == "/rest/v1/rpc/create_friend_code")
+            answer = QJsonObject{{"code", "0123456789abcdef0123456789abcdef"},
+                                 {"expires_at", QDateTime::currentDateTimeUtc().addSecs(600).toString(Qt::ISODateWithMs)}};
+        const QJsonDocument body = answer.isArray() ? QJsonDocument(answer.toArray()) : QJsonDocument(answer.toObject());
+        return {200, body.toJson(QJsonDocument::Compact)};
+    };
 }
 
 static void pump(int ms) {
@@ -54,22 +92,19 @@ int main(int argc, char *argv[]) {
     setup.themeDirectory = qEnvironmentVariable("PENGU_THEME_DIR", "/nonexistent");
     // Not configured, so it never goes online; steps can still set its state.
     setup.updateRepo.clear();
-    // No server: the Friends tab says it isn't set up. With
-    // PENGU_ACCOUNT_PREVIEW=state[:username[:friend,friend...]] it shows that
-    // state without going online.
-    const QStringList accountPreview = qEnvironmentVariable("PENGU_ACCOUNT_PREVIEW").split(':');
-    const bool previewAccount = !accountPreview.value(0).isEmpty();
-    if (previewAccount) {
-        setup.serverUrl = "http://preview.invalid";
-        setup.serverKey = "preview";
-    }
+    // No server: the Friends tab says it isn't set up.
     setup.friendRepo = "test/pengu";
+    FakeServer server;
+    QTemporaryDir accountDir;
+    if (const QStringList spec = qEnvironmentVariable("PENGU_ACCOUNT_PREVIEW").split(':'); !spec.value(0).isEmpty()) {
+        setup.serverUrl = server.url();
+        setup.serverKey = "preview";
+        setup.accountStore = accountDir.filePath("account.json");
+        previewAccount(spec, setup.accountStore, server);
+    }
     App pengu(setup);
     Game &game = pengu.game();
     QQmlApplicationEngine &engine = pengu.engine();
-    if (previewAccount)
-        pengu.account().preview(accountPreview.value(0), accountPreview.value(1),
-                                accountPreview.value(2).split(',', Qt::SkipEmptyParts));
     // PENGU_UPDATE_PREVIEW=available:0.2.99[:0.4] shows the update banner.
     if (const QStringList p = qEnvironmentVariable("PENGU_UPDATE_PREVIEW").split(':'); p.size() >= 2)
         pengu.updater().preview(p.at(0), p.at(1), p.value(2).toDouble());

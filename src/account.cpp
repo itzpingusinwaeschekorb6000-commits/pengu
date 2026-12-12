@@ -296,27 +296,6 @@ void Account::deleteAccount() {
     });
 }
 
-void Account::preview(const QString &state, const QString &username, const QStringList &friends) {
-    m_preview = true;
-    m_state = state;
-    m_pendingEmail = state == "codeSent" ? "lena@example.com" : QString();
-    if (state == "signedIn") {
-        m_email = "lena@example.com";
-        m_userId = "preview";
-        m_username = username;
-        m_usernameKnown = true;
-        m_friends.clear();
-        for (const QString &name : friends)
-            m_friends << QVariantMap{{"id", name}, {"username", name}};
-        m_friendsKnown = true;
-        m_friendLink = friendLinkFor(m_repo, "0123456789abcdef0123456789abcdef");
-        m_friendCodeExpires = now().addSecs(10 * 60);
-    }
-    emit changed();
-    emit friendsChanged();
-    emit friendCodeChanged();
-}
-
 // ------------------------------------------------------------------ session
 
 void Account::takeSession(const QJsonObject &session) {
@@ -444,8 +423,6 @@ QString Account::Response::code() const {
 }
 
 void Account::post(const QString &path, const QJsonObject &body, const QString &bearer, Handler handler) {
-    if (m_preview)
-        return;
     QNetworkRequest request(QUrl(m_url + path));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("apikey", m_key.toUtf8());

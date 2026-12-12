@@ -23,6 +23,7 @@ public:
         QString friendRepo = QStringLiteral(PENGU_REPO);
         // The Supabase server; empty switches the online account off.
         QString serverUrl, serverKey;
+        QString accountStore; // Empty: account.json next to the save.
     };
 
     // Needs the QGuiApplication; installs the translator on it.

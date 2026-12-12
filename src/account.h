@@ -104,15 +104,6 @@ public:
     // Deletes the account with its username and friendships on the server.
     Q_INVOKABLE void deleteAccount();
 
-    // Shows a state without a server, for the screenshot harness:
-    // "signedOut", "codeSent" or "signedIn", with a username and friends.
-    void preview(const QString &state, const QString &username, const QStringList &friends);
-
-    // Calls a database function as the signed-in user. done runs only on
-    // success; failures set `error` unless quiet (background refreshes).
-    using Done = std::function<void(const QJsonValue &)>;
-    void rpc(const QString &name, const QJsonObject &args, Done done, bool quiet = false);
-
 signals:
     void changed();
     void friendsChanged();
@@ -138,6 +129,12 @@ private:
         QString code() const;
     };
     using Handler = std::function<void(const Response &)>;
+    // done runs only on success; failures set `error` unless quiet
+    // (background refreshes).
+    using Done = std::function<void(const QJsonValue &)>;
+
+    // Calls a database function as the signed-in user.
+    void rpc(const QString &name, const QJsonObject &args, Done done, bool quiet = false);
 
     void post(const QString &path, const QJsonObject &body, const QString &bearer, Handler handler);
     void rpcAttempt(const QString &name, const QJsonObject &args, Done done, bool quiet, bool retried);
@@ -165,7 +162,6 @@ private:
     bool m_friendsKnown = false;
     QString m_friendLink;
     QDateTime m_friendCodeExpires;
-    bool m_preview = false;
     QDateTime m_expiresAt;
     int m_busy = 0;
     // Counts sign-outs: answers to requests sent before one are dropped.
