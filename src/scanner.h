@@ -12,7 +12,6 @@ class Scanner : public QObject {
 
 public:
     explicit Scanner(QObject *parent = nullptr);
-    ~Scanner() override;
 
     bool available() const;
     // Opens the scanner; scanned() or failed() follows. Closing the

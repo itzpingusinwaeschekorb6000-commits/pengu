@@ -45,8 +45,6 @@ Scanner::Scanner(QObject *parent) : QObject(parent) {
 #endif
 }
 
-Scanner::~Scanner() = default;
-
 bool Scanner::available() const {
 #ifdef Q_OS_ANDROID
     return true;
