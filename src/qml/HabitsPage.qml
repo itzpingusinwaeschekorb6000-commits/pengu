@@ -45,15 +45,6 @@ Rectangle {
         return true
     }
 
-    // The "+N" shows what was really paid: nothing if the tick was refused.
-    // Runs here, not in the card, which the tick rebuilds.
-    function markDone(id) {
-        const before = profile.fish
-        habits.setStatus(id, habits.viewDate, "done")
-        if (profile.fish > before)
-            window.celebrate(profile.fish - before)
-    }
-
     Keys.onLeftPressed: if (section === "habits" && sheet === "") habits.shiftDay(-1)
     Keys.onRightPressed: if (section === "habits" && sheet === "") habits.shiftDay(1)
 
@@ -231,7 +222,7 @@ Rectangle {
                                     Layout.fillWidth: true
                                     habit: modelData
                                     mode: page.tab
-                                    onMarkDone: page.markDone(modelData.id)
+                                    onMarkDone: habits.setStatus(modelData.id, habits.viewDate, "done")
                                     onMarkSkipped: habits.setStatus(modelData.id, habits.viewDate, "skipped")
                                     onUndo: habits.setStatus(modelData.id, habits.viewDate, "")
                                     onEdit: { page.sheet = "form"; form.openEdit(modelData.id) }

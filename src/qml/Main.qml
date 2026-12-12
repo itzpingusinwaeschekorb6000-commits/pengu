@@ -62,7 +62,11 @@ ApplicationWindow {
         }
         function onAccountDeleted() { window.toast(qsTr("Your account was deleted.")) }
     }
-    function celebrate(amount) { reward.show(amount) }
+    // The "+N" shows what a tick really paid: nothing if it was refused.
+    Connections {
+        target: habits
+        function onPaidOut(fish) { reward.show(fish) }
+    }
 
     // Esc and Android's back: close the help or whatever is open on the page
     // first, then step back to the island. False when already there.

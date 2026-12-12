@@ -193,6 +193,7 @@ bool HabitBook::setStatus(const QString &id, const QString &dateText, const QStr
     if (old.status == "done")
         m_profile->reward(-old.reward, -old.reward);
 
+    int paid = 0;
     if (status.isEmpty()) {
         day.remove(id);
         if (day.isEmpty())
@@ -200,12 +201,14 @@ bool HabitBook::setStatus(const QString &id, const QString &dateText, const QStr
     } else {
         Entry entry{status, 0};
         if (status == "done") {
-            entry.reward = rewardFor(habit->difficulty);
-            m_profile->reward(entry.reward, entry.reward);
+            paid = entry.reward = rewardFor(habit->difficulty);
+            m_profile->reward(paid, paid);
         }
         day.insert(id, entry);
     }
     markEdited();
+    if (paid > 0)
+        emit paidOut(paid);
     return true;
 }
 

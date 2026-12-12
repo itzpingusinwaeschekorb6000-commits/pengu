@@ -122,17 +122,22 @@ private slots:
         HabitBook book(&p);
         book.setToday(today);
         const QString id = book.add({{"name", "Swim"}, {"difficulty", 2}});
+        QSignalSpy paid(&book, &HabitBook::paidOut);
         QVERIFY(book.setStatus(id, iso(today), "done"));
         QVERIFY(book.setStatus(id, iso(today), "done"));
         QCOMPARE(p.fish(), 10);
         QCOMPARE(p.xp(), 10);
+        QCOMPARE(paid.size(), 1);
+        QCOMPARE(paid.at(0).at(0).toInt(), 10);
         // Done -> skipped takes the payout back; skipped -> done pays once.
         QVERIFY(book.setStatus(id, iso(today), "skipped"));
         QCOMPARE(p.fish(), 0);
         QVERIFY(book.setStatus(id, iso(today), "done"));
+        QCOMPARE(paid.size(), 2);
         QVERIFY(book.setStatus(id, iso(today), ""));
         QCOMPARE(p.fish(), 0);
         QCOMPARE(p.xp(), 0);
+        QCOMPARE(paid.size(), 2); // Refunds are no payout.
     }
 
     void refundUsesWhatWasPaid() {
