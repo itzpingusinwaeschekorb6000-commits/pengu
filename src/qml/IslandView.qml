@@ -273,8 +273,9 @@ Item {
     function pointerReleased(px, py, rightButton) {
         const t = tileAtView(px, py - (dragger.uid ? pointer.lift : 0))
         if (dragger.uid) {
-            if (t.x >= 0 && !island.move(dragger.uid, t.x, t.y))
-                placeFailed(island.isLand(t.x, t.y) ? "occupied" : "water")
+            const reason = t.x >= 0 ? island.move(dragger.uid, t.x, t.y) : ""
+            if (reason !== "")
+                placeFailed(reason)
             dragger.uid = 0
             tiles.highlight = Qt.point(-1, -1)
             moved()
@@ -290,8 +291,8 @@ Item {
         if (placing !== "") {
             if (t.x < 0)
                 return
-            const reason = island.canPlace(placing, t.x, t.y)
-            if (reason !== "" || !island.place(placing, t.x, t.y)) {
+            const reason = island.place(placing, t.x, t.y)
+            if (reason !== "") {
                 placeFailed(reason)
                 if (reason === "none" || reason === "unknown")
                     placing = ""

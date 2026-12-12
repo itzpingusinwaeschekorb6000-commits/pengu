@@ -53,8 +53,9 @@ public:
     // An empty string means yes; otherwise a reason: "unknown", "none",
     // "bounds", "water", "occupied", "terrain".
     Q_INVOKABLE QString canPlace(const QString &variant, int x, int y) const;
-    Q_INVOKABLE bool place(const QString &variant, int x, int y);
-    Q_INVOKABLE bool move(int uid, int x, int y);
+    // Both return "" when done, else the reason as canPlace gives it.
+    Q_INVOKABLE QString place(const QString &variant, int x, int y);
+    Q_INVOKABLE QString move(int uid, int x, int y);
     Q_INVOKABLE bool flip(int uid);
     Q_INVOKABLE bool remove(int uid);
     Q_INVOKABLE QString removeTerrain(int x, int y); // "" or a reason.

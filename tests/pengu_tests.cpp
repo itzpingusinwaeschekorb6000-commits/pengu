@@ -521,7 +521,7 @@ private slots:
             for (int x = 10; x < 18 && tx < 0; ++x)
                 if (island.isLand(x, y) && !island.objectAt(x, y)) { tx = x; ty = y; }
         QVERIFY(tx >= 0);
-        QVERIFY(island.move(uid, tx, ty));
+        QCOMPARE(island.move(uid, tx, ty), QString());
         // One row changed, nothing rebuilt, and the ground stays as it is.
         QCOMPARE(changed.size(), 1);
         QCOMPARE(inserted.size(), 0);
@@ -550,13 +550,15 @@ private slots:
         QCOMPARE(island.canPlace("campfire", 0, 0), QString("water"));
         QCOMPARE(island.canPlace("campfire", 14, 13), QString("occupied")); // The nest.
         QCOMPARE(island.canPlace("campfire", 99, 99), QString("bounds"));
-        QVERIFY(island.place("campfire", 13, 14));
+        QCOMPARE(island.place("campfire", 13, 14), QString());
         QCOMPARE(island.canPlace("campfire", 15, 15), QString("none")); // Only one owned.
         const int uid = island.objectAt(13, 14);
         QVERIFY(uid > 0);
-        QVERIFY(!island.move(uid, 14, 13)); // Onto the nest.
-        QVERIFY(!island.move(uid, 0, 0));   // Into the sea.
-        QVERIFY(island.move(uid, 15, 14));
+        QCOMPARE(island.move(uid, 14, 13), QString("occupied")); // Onto the nest.
+        QCOMPARE(island.move(uid, 0, 0), QString("water"));      // Into the sea.
+        QCOMPARE(island.move(uid, -1, 0), QString("bounds"));
+        QCOMPARE(island.move(9999, 15, 14), QString("unknown"));
+        QCOMPARE(island.move(uid, 15, 14), QString());
         QVERIFY(island.flip(uid));
         QVERIFY(island.remove(uid));
         QCOMPARE(island.available("campfire"), 1);
@@ -578,13 +580,13 @@ private slots:
                 if (!island.isLand(x, y) && island.isLand(x + 1, y)) { wx = x; wy = y; break; }
         QVERIFY(wx >= 0);
         QCOMPARE(island.canPlace("tile-sand", 1, 1), QString("water"));
-        QVERIFY(island.place("tile-sand", wx, wy));
+        QCOMPARE(island.place("tile-sand", wx, wy), QString());
         QVERIFY(island.isLand(wx, wy));
         QCOMPARE(island.canPlace("tile-sand", wx, wy), QString("terrain"));
         // Something standing on the new land keeps the tile from being lifted.
         p.reward(10, 0);
         island.buy("shell");
-        QVERIFY(island.place("shell", wx, wy));
+        QCOMPARE(island.place("shell", wx, wy), QString());
         QCOMPARE(island.removeTerrain(wx, wy), QString("occupied"));
         QVERIFY(island.remove(island.objectAt(wx, wy)));
         QCOMPARE(island.removeTerrain(wx, wy), QString());
@@ -592,7 +594,7 @@ private slots:
         QCOMPARE(island.removeTerrain(wx, wy), QString("none"));
         QCOMPARE(island.available("tile-sand"), 3);
         // Terrain on base land just recolors it.
-        QVERIFY(island.place("tile-sand", 13, 13));
+        QCOMPARE(island.place("tile-sand", 13, 13), QString());
         QCOMPARE(island.terrainKindAt(13, 13), QString("sand"));
     }
 
@@ -607,7 +609,7 @@ private slots:
         // A boulder in the way forces a detour.
         p.reward(100, 0);
         island.buy("boulder-small");
-        QVERIFY(island.place("boulder-small", 13, 13));
+        QCOMPARE(island.place("boulder-small", 13, 13), QString());
         const QVariantList detour = island.path(12, 13, 15, 13);
         QVERIFY(detour.size() > 3);
         for (const auto &step : detour)
@@ -616,7 +618,7 @@ private slots:
         QVERIFY(island.path(12, 13, 13, 13).isEmpty()); // Onto the boulder.
         // Plants do not block.
         island.buy("shell");
-        QVERIFY(island.place("shell", 14, 13));
+        QCOMPARE(island.place("shell", 14, 13), QString());
         QVERIFY(island.isWalkable(14, 13));
     }
 

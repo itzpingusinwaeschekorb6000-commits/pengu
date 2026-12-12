@@ -139,9 +139,9 @@ QString Island::canPlace(const QString &variant, int x, int y) const {
     return {};
 }
 
-bool Island::place(const QString &variant, int x, int y) {
-    if (!canPlace(variant, x, y).isEmpty())
-        return false;
+QString Island::place(const QString &variant, int x, int y) {
+    if (const QString reason = canPlace(variant, x, y); !reason.isEmpty())
+        return reason;
     if (!m_catalog->variant(variant)->terrain.isEmpty()) {
         m_terrain.insert(key(x, y), variant);
         touchGround();
@@ -149,7 +149,7 @@ bool Island::place(const QString &variant, int x, int y) {
         m_objects << Placed{m_nextUid++, variant, x, y, false};
         touch();
     }
-    return true;
+    return {};
 }
 
 Island::Placed *Island::findPlaced(int uid) {
@@ -159,18 +159,22 @@ Island::Placed *Island::findPlaced(int uid) {
     return nullptr;
 }
 
-bool Island::move(int uid, int x, int y) {
+QString Island::move(int uid, int x, int y) {
     Placed *o = findPlaced(uid);
-    if (!o || !isLand(x, y))
-        return false;
+    if (!o)
+        return "unknown";
+    if (!inBounds(x, y))
+        return "bounds";
+    if (!isLand(x, y))
+        return "water";
     if (o->x == x && o->y == y)
-        return true;
+        return {};
     if (objectAt(x, y))
-        return false;
+        return "occupied";
     o->x = x;
     o->y = y;
     touch();
-    return true;
+    return {};
 }
 
 bool Island::flip(int uid) {
