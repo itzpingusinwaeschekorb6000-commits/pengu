@@ -220,7 +220,7 @@ Flickable {
                 wrapMode: Text.Wrap
                 color: "#f0a35e"
                 font.pixelSize: 13
-                text: window.accountError(account.error)
+                text: account.errorMessage
             }
         }
         // Saving keeps the dialog open until the server took the name, so a

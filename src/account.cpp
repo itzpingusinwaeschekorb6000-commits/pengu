@@ -153,6 +153,34 @@ bool Account::validUsername(const QString &name) {
     return valid.match(name).hasMatch();
 }
 
+QString Account::message(const QString &code) {
+    if (code == "network")
+        return tr("No connection to the Pengu server. Check your internet and try again.");
+    if (code == "email_invalid")
+        return tr("That doesn't look like an email address.");
+    if (code == "email_not_authorized")
+        return tr("The Pengu server can't send emails yet. Its email sender still needs to be set up.");
+    if (code == "rate_limit")
+        return tr("Please wait a minute before asking for a new code.");
+    if (code == "code_wrong")
+        return tr("That code is wrong or has expired.");
+    if (code == "signed_out")
+        return tr("You were signed out. Sign in again with a new code.");
+    if (code == "username_invalid")
+        return tr("Usernames have 3 to 20 letters (a–z), digits or _.");
+    if (code == "username_taken")
+        return tr("That username is taken. Try another one.");
+    if (code == "no_username")
+        return tr("Pick a username first.");
+    if (code == "code_invalid")
+        return tr("This QR code has expired. Ask your friend to open it again.");
+    if (code == "own_code")
+        return tr("That's your own QR code.");
+    if (code == "not_a_code")
+        return tr("That's not a Pengu friend code.");
+    return tr("The Pengu server had a problem. Try again later.");
+}
+
 void Account::refresh() {
     rpc("me", {}, [this](const QJsonValue &me) {
         // Only an answer about this very user counts.
@@ -193,8 +221,10 @@ void Account::setFriends(const QVariantList &friends, bool announce) {
         return;
     store();
     emit friendsChanged();
-    if (news)
+    if (news) {
         emit newFriends(newcomers);
+        emit notice(tr("%1 added you as a friend.").arg(newcomers.join(", ")), false);
+    }
 }
 
 void Account::chooseUsername(const QString &name) {
@@ -242,7 +272,10 @@ void Account::addFriend(const QString &scannedText) {
             });
             setFriends(friends, false);
         }
-        emit friendAdded(username, result["added"].toBool());
+        const bool added = result["added"].toBool();
+        emit friendAdded(username, added);
+        emit notice(added ? tr("You and %1 are friends now.").arg(username)
+                          : tr("You and %1 are already friends.").arg(username), false);
         refreshFriends();
     });
 }
@@ -259,6 +292,7 @@ void Account::deleteAccount() {
     rpc("delete_account", {}, [this](const QJsonValue &) {
         forgetSession();
         emit accountDeleted();
+        emit notice(tr("Your account was deleted."), false);
     });
 }
 
@@ -512,5 +546,5 @@ void Account::end() {
 void Account::setError(const QString &code) {
     m_error = code;
     emit changed();
-    emit failed(code);
+    emit notice(message(code), true);
 }

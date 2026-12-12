@@ -29,38 +29,10 @@ ApplicationWindow {
 
     function toast(text, isError) { toaster.show(text, isError) }
 
-    // The account's error codes (src/account.h) as messages.
-    function accountError(code) {
-        const messages = {
-            network: qsTr("No connection to the Pengu server. Check your internet and try again."),
-            server: qsTr("The Pengu server had a problem. Try again later."),
-            email_invalid: qsTr("That doesn't look like an email address."),
-            email_not_authorized: qsTr("The Pengu server can't send emails yet. Its email sender still needs to be set up."),
-            rate_limit: qsTr("Please wait a minute before asking for a new code."),
-            code_wrong: qsTr("That code is wrong or has expired."),
-            signed_out: qsTr("You were signed out. Sign in again with a new code."),
-            username_invalid: qsTr("Usernames have 3 to 20 letters (a–z), digits or _."),
-            username_taken: qsTr("That username is taken. Try another one."),
-            no_username: qsTr("Pick a username first."),
-            code_invalid: qsTr("This QR code has expired. Ask your friend to open it again."),
-            own_code: qsTr("That's your own QR code."),
-            not_a_code: qsTr("That's not a Pengu friend code.")
-        }
-        return messages[code] || messages.server
-    }
-
     // What happens to the account shows up as a message, wherever you are.
     Connections {
         target: account
-        function onFailed(code) { window.toast(window.accountError(code), true) }
-        function onFriendAdded(username, added) {
-            window.toast(added ? qsTr("You and %1 are friends now.").arg(username)
-                               : qsTr("You and %1 are already friends.").arg(username))
-        }
-        function onNewFriends(usernames) {
-            window.toast(qsTr("%1 added you as a friend.").arg(usernames.join(", ")))
-        }
-        function onAccountDeleted() { window.toast(qsTr("Your account was deleted.")) }
+        function onNotice(text, isError) { window.toast(text, isError) }
     }
     // The "+N" shows what a tick really paid: nothing if it was refused.
     Connections {

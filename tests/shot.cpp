@@ -76,17 +76,16 @@ int main(int argc, char *argv[]) {
     if (!pengu.show())
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-    // Steps see the window (and its QML functions) and the game objects.
-    for (QObject *o : {static_cast<QObject *>(window), static_cast<QObject *>(game.habits()),
-                       static_cast<QObject *>(game.island()), static_cast<QObject *>(game.profile()),
-                       static_cast<QObject *>(window->contentItem())})
-        QQmlEngine::setObjectOwnership(o, QQmlEngine::CppOwnership);
+    // Steps see the window (and its QML functions), the game objects and
+    // the account.
+    const QList<QPair<const char *, QObject *>> globals{
+        {"window", window},          {"habits", game.habits()},         {"island", game.island()},
+        {"profile", game.profile()}, {"account", &pengu.account()},     {"root", window->contentItem()}};
     QJSValue global = engine.globalObject();
-    global.setProperty("window", engine.newQObject(window));
-    global.setProperty("habits", engine.newQObject(game.habits()));
-    global.setProperty("island", engine.newQObject(game.island()));
-    global.setProperty("profile", engine.newQObject(game.profile()));
-    global.setProperty("root", engine.newQObject(window->contentItem()));
+    for (const auto &[name, object] : globals) {
+        QQmlEngine::setObjectOwnership(object, QQmlEngine::CppOwnership);
+        global.setProperty(name, engine.newQObject(object));
+    }
     int i = 3;
     if (args.size() > 4 && args.at(3).toInt() > 0) {
         window->resize(args.at(3).toInt(), args.at(4).toInt());

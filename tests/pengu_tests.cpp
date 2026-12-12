@@ -944,16 +944,19 @@ private slots:
         // the same one twice (the screen shows each as a message).
         QTRY_VERIFY(!account.busy());
         const qsizetype sent = server.requests.size();
-        QSignalSpy failures(&account, &Account::failed);
+        QSignalSpy notices(&account, &Account::notice);
         account.sendCode("nope");
         QCOMPARE(account.error(), QString("email_invalid"));
+        QCOMPARE(account.errorMessage(), Account::message("email_invalid"));
         account.sendCode("nope");
-        QCOMPARE(failures.count(), 2);
-        QCOMPARE(failures[1][0].toString(), QString("email_invalid"));
+        QCOMPARE(notices.count(), 2);
+        QCOMPARE(notices[1][0].toString(), Account::message("email_invalid"));
+        QCOMPARE(notices[1][1].toBool(), true);
         account.verifyCode("12ab");
         QCOMPARE(account.error(), QString("code_wrong"));
         account.clearError();
         QCOMPARE(account.error(), QString());
+        QCOMPARE(account.errorMessage(), QString());
         QTest::qWait(50);
         QCOMPARE(server.requests.size(), sent);
     }
@@ -1128,6 +1131,20 @@ private slots:
         return "https://github.com/test/pengu/releases/latest#pengu-friend=" + code;
     }
 
+    void everyAccountErrorHasItsOwnMessage() {
+        const QStringList codes{"network", "email_invalid", "email_not_authorized", "rate_limit",
+                                "code_wrong", "signed_out", "username_invalid", "username_taken",
+                                "no_username", "code_invalid", "own_code", "not_a_code"};
+        const QString fallback = Account::message("server");
+        QSet<QString> seen{fallback};
+        for (const QString &code : codes) {
+            const QString text = Account::message(code);
+            QVERIFY2(!seen.contains(text), qPrintable(code));
+            seen.insert(text);
+        }
+        QCOMPARE(Account::message("something_new"), fallback);
+    }
+
     void scannedTextIsChecked() {
         const QString code = "0123456789abcdef0123456789abcdef";
         QCOMPARE(Account::friendLinkFor("test/pengu", code), friendLink(code));
@@ -1234,11 +1251,15 @@ private slots:
         replies["/rest/v1/rpc/list_friends"] = {200, "[{\"id\":\"u2\",\"username\":\"lena\",\"since\":\"2026-12-10T12:00:00+00:00\"}]"};
         QSignalSpy added(&account, &Account::friendAdded);
         QSignalSpy announced(&account, &Account::newFriends);
+        QSignalSpy notices(&account, &Account::notice);
         const QString code = "0123456789abcdef0123456789abcdef";
         account.addFriend(friendLink(code));
         QTRY_COMPARE(added.count(), 1);
         QCOMPARE(added[0][0].toString(), QString("lena"));
         QCOMPARE(added[0][1].toBool(), true);
+        QCOMPARE(notices.count(), 1);
+        QCOMPARE(notices[0][0].toString(), QString("You and lena are friends now."));
+        QCOMPARE(notices[0][1].toBool(), false);
         const auto redeem = std::find_if(server.requests.begin(), server.requests.end(), [](const FakeServer::Request &r) {
             return r.path == "/rest/v1/rpc/redeem_friend_code";
         });

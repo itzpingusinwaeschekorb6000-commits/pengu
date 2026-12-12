@@ -18,10 +18,11 @@
 // (/rest/v1/rpc/...). The session is kept in its own file next to the game
 // save, readable only by the user, and never inside pengu.json.
 //
-// Problems end up in `error` as short codes that the QML turns into text:
-// network, server, email_invalid, email_not_authorized, rate_limit,
-// code_wrong, signed_out, username_invalid, username_taken, no_username,
-// code_invalid, own_code, not_a_code.
+// Problems end up in `error` as short codes: network, server,
+// email_invalid, email_not_authorized, rate_limit, code_wrong, signed_out,
+// username_invalid, username_taken, no_username, code_invalid, own_code,
+// not_a_code. message() turns them into text; the screen only shows what
+// `errorMessage` and notice() say.
 //
 // Friends are added in person: one shows "My QR code" (a link carrying a
 // short-lived friend code), the other scans it and both are friends.
@@ -31,6 +32,7 @@ class Account : public QObject {
     Q_PROPERTY(QString state READ state NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
+    Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY changed)
     Q_PROPERTY(QString email READ email NOTIFY changed)
     Q_PROPERTY(QString pendingEmail READ pendingEmail NOTIFY changed)
     Q_PROPERTY(QString userId READ userId NOTIFY changed)
@@ -62,12 +64,15 @@ public:
     static QString friendLinkFor(const QString &repo, const QString &code);
     static QString normalizeUsername(const QString &name) { return name.trimmed().toLower(); }
     static bool validUsername(const QString &name);
+    // The text for an error code; unknown codes read as a server problem.
+    static QString message(const QString &code);
 
     bool configured() const { return !m_url.isEmpty() && !m_key.isEmpty(); }
     // "signedOut", "codeSent" (waiting for the code from the email) or "signedIn".
     QString state() const { return m_state; }
     bool busy() const { return m_busy > 0; }
     QString error() const { return m_error; }
+    QString errorMessage() const { return m_error.isEmpty() ? QString() : message(m_error); }
     QString email() const { return m_email; }
     QString pendingEmail() const { return m_pendingEmail; }
     QString userId() const { return m_userId; }
@@ -119,9 +124,10 @@ signals:
     void newFriends(const QStringList &usernames);
     void usernameSaved();
     void accountDeleted();
-    // Every problem as it happens (error keeps the last one), also the same
-    // one twice in a row.
-    void failed(const QString &code);
+    // What to tell the user, wherever they are: every problem as it happens
+    // (error keeps the last one), also the same one twice in a row, and
+    // friends being added and the account being deleted.
+    void notice(const QString &text, bool isError);
 
 private:
     struct Response {
