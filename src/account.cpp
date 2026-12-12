@@ -14,6 +14,13 @@ static constexpr int RefreshMarginSecs = 60;
 
 static QDateTime now() { return QDateTime::currentDateTimeUtc(); }
 
+// QJsonDocument parses only objects and arrays; Supabase also answers with a
+// bare string, number or null. An empty body is null.
+static QJsonValue parseJsonValue(const QByteArray &body) {
+    const QByteArray data = body.trimmed();
+    return data.isEmpty() ? QJsonValue() : QJsonDocument::fromJson("[" + data + "]").array().first();
+}
+
 Account::Account(const QString &storePath, const QString &url, const QString &key, const QString &repo,
                  QObject *parent)
     : QObject(parent), m_storePath(storePath), m_url(url.trimmed()), m_key(key.trimmed()), m_repo(repo) {
@@ -43,7 +50,7 @@ void Account::sendCode(const QString &email) {
     const QString address = email.trimmed().toLower();
     static const QRegularExpression valid("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     if (!valid.match(address).hasMatch()) {
-        setError("email_invalid");
+        setError(Error::EmailInvalid);
         return;
     }
     begin();
@@ -57,16 +64,16 @@ void Account::sendCode(const QString &email) {
             return;
         }
         const QString code = r.code();
-        if (r.status == 0)
-            setError("network");
+        if (!r.answered())
+            setError(Error::Network);
         else if (r.status == 429 || code.startsWith("over_"))
-            setError("rate_limit");
+            setError(Error::RateLimit);
         else if (code == "email_address_not_authorized")
-            setError("email_not_authorized");
+            setError(Error::EmailNotAuthorized);
         else if (code == "email_address_invalid" || code == "validation_failed")
-            setError("email_invalid");
+            setError(Error::EmailInvalid);
         else
-            setError("server");
+            setError(Error::Server);
     });
 }
 
@@ -78,7 +85,7 @@ void Account::verifyCode(const QString &code) {
     // Supabase sends 6 digits by default; projects can use up to 10.
     static const QRegularExpression digits("^[0-9]{6,10}$");
     if (!digits.match(token).hasMatch()) {
-        setError("code_wrong");
+        setError(Error::CodeWrong);
         return;
     }
     begin();
@@ -90,14 +97,14 @@ void Account::verifyCode(const QString &code) {
             refresh();
             return;
         }
-        if (r.status == 0)
-            setError("network");
+        if (!r.answered())
+            setError(Error::Network);
         else if (r.status == 429)
-            setError("rate_limit");
+            setError(Error::RateLimit);
         else if (r.status >= 400 && r.status < 500)
-            setError("code_wrong");
+            setError(Error::CodeWrong);
         else
-            setError("server");
+            setError(Error::Server);
     });
 }
 
@@ -105,7 +112,7 @@ void Account::changeEmail() {
     if (m_state != CodeSent)
         return;
     m_state = SignedOut;
-    m_error.clear();
+    m_error = Error::None;
     store();
     emit changed();
 }
@@ -122,9 +129,9 @@ void Account::signOut() {
 }
 
 void Account::clearError() {
-    if (m_error.isEmpty())
+    if (m_error == Error::None)
         return;
-    m_error.clear();
+    m_error = Error::None;
     emit changed();
 }
 
@@ -143,32 +150,38 @@ bool Account::validUsername(const QString &name) {
     return valid.match(name).hasMatch();
 }
 
-QString Account::message(const QString &code) {
-    if (code == "network")
+QString Account::message(Error error) {
+    switch (error) {
+    case Error::None:
+        return {};
+    case Error::Network:
         return tr("No connection to the Pengu server. Check your internet and try again.");
-    if (code == "email_invalid")
+    case Error::Server:
+        return tr("The Pengu server had a problem. Try again later.");
+    case Error::EmailInvalid:
         return tr("That doesn't look like an email address.");
-    if (code == "email_not_authorized")
+    case Error::EmailNotAuthorized:
         return tr("The Pengu server can't send emails yet. Its email sender still needs to be set up.");
-    if (code == "rate_limit")
+    case Error::RateLimit:
         return tr("Please wait a minute before asking for a new code.");
-    if (code == "code_wrong")
+    case Error::CodeWrong:
         return tr("That code is wrong or has expired.");
-    if (code == "signed_out")
+    case Error::SignedOut:
         return tr("You were signed out. Sign in again with a new code.");
-    if (code == "username_invalid")
+    case Error::UsernameInvalid:
         return tr("Usernames have 3 to 20 letters (a–z), digits or _.");
-    if (code == "username_taken")
+    case Error::UsernameTaken:
         return tr("That username is taken. Try another one.");
-    if (code == "no_username")
+    case Error::NoUsername:
         return tr("Pick a username first.");
-    if (code == "code_invalid")
+    case Error::CodeInvalid:
         return tr("This QR code has expired. Ask your friend to open it again.");
-    if (code == "own_code")
+    case Error::OwnCode:
         return tr("That's your own QR code.");
-    if (code == "not_a_code")
+    case Error::NotACode:
         return tr("That's not a Pengu friend code.");
-    return tr("The Pengu server had a problem. Try again later.");
+    }
+    return {};
 }
 
 void Account::refresh() {
@@ -182,7 +195,7 @@ void Account::refresh() {
             store();
             emit changed();
         }
-    }, true);
+    }, Errors::Hidden);
     refreshFriends();
 }
 
@@ -192,17 +205,17 @@ void Account::refreshFriends() {
         for (const QJsonValue &f : list.toArray())
             friends << QVariantMap{{"id", f["id"].toString()}, {"username", f["username"].toString()}};
         setFriends(friends);
-    }, true);
+    }, Errors::Hidden);
 }
 
-void Account::setFriends(const QVariantList &friends, bool announce) {
-    QStringList known, newcomers;
+void Account::setFriends(const QVariantList &friends, Newcomers newcomers) {
+    QStringList known, added;
     for (const QVariant &f : std::as_const(m_friends))
         known << f.toMap().value("id").toString();
     for (const QVariant &f : friends)
         if (!known.contains(f.toMap().value("id").toString()))
-            newcomers << f.toMap().value("username").toString();
-    const bool news = announce && m_friendsKnown && !newcomers.isEmpty();
+            added << f.toMap().value("username").toString();
+    const bool news = newcomers == Newcomers::Announced && m_friendsKnown && !added.isEmpty();
     const bool same = m_friendsKnown && friends == m_friends;
     m_friends = friends;
     m_friendsKnown = true;
@@ -211,15 +224,15 @@ void Account::setFriends(const QVariantList &friends, bool announce) {
     store();
     emit friendsChanged();
     if (news) {
-        emit newFriends(newcomers);
-        emit notice(tr("%1 added you as a friend.").arg(newcomers.join(", ")), false);
+        emit newFriends(added);
+        emit notice(tr("%1 added you as a friend.").arg(added.join(", ")), false);
     }
 }
 
 void Account::chooseUsername(const QString &name) {
     const QString username = normalizeUsername(name);
     if (!validUsername(username)) {
-        setError("username_invalid");
+        setError(Error::UsernameInvalid);
         return;
     }
     rpc("set_username", {{"new_username", username}}, [this](const QJsonValue &result) {
@@ -245,7 +258,7 @@ void Account::newFriendCode() {
 void Account::addFriend(const QString &scannedText) {
     const QString code = parseFriendCode(scannedText);
     if (code.isEmpty()) {
-        setError("not_a_code");
+        setError(Error::NotACode);
         return;
     }
     rpc("redeem_friend_code", {{"friend_code", code}}, [this](const QJsonValue &result) {
@@ -257,7 +270,7 @@ void Account::addFriend(const QString &scannedText) {
             std::sort(friends.begin(), friends.end(), [](const QVariant &a, const QVariant &b) {
                 return a.toMap().value("username").toString() < b.toMap().value("username").toString();
             });
-            setFriends(friends, false);
+            setFriends(friends, Newcomers::Quiet);
         }
         const bool added = result["added"].toBool();
         emit friendAdded(username, added);
@@ -299,7 +312,7 @@ void Account::takeSession(const QJsonObject &session) {
 }
 
 void Account::forgetSession() {
-    ++m_generation;
+    ++m_signOuts;
     m_state = SignedOut;
     m_email.clear();
     m_userId.clear();
@@ -320,14 +333,35 @@ void Account::forgetSession() {
     emit friendsChanged();
     emit friendCodeChanged();
     for (const auto &then : waiting)
-        then("signed_out");
+        then(Error::SignedOut);
 }
 
-void Account::withFreshToken(std::function<void(const QString &)> then) {
+bool Account::sessionRevoked(const Response &r) {
     static const QStringList revoked{"refresh_token_not_found", "refresh_token_already_used",
                                      "session_not_found", "session_expired", "user_not_found", "user_banned"};
+    return r.status == 400 || revoked.contains(r.code());
+}
+
+Account::Error Account::transientError(const Response &r) {
+    if (!r.answered())
+        return Error::Network;
+    return r.status == 429 || r.code().startsWith("over_") ? Error::RateLimit : Error::Server;
+}
+
+Account::Error Account::databaseError(const Response &r) {
+    static const QHash<QString, Error> raised{{"username_invalid", Error::UsernameInvalid},
+                                              {"username_taken", Error::UsernameTaken},
+                                              {"no_username", Error::NoUsername},
+                                              {"code_invalid", Error::CodeInvalid},
+                                              {"own_code", Error::OwnCode}};
+    if (!r.answered())
+        return Error::Network;
+    return raised.value(r.code(), Error::Server);
+}
+
+void Account::withFreshToken(TokenReady then) {
     if (m_expiresAt.isValid() && now().secsTo(m_expiresAt) > RefreshMarginSecs) {
-        then({});
+        then(Error::None);
         return;
     }
     m_waitingForToken << then;
@@ -340,54 +374,50 @@ void Account::withFreshToken(std::function<void(const QString &)> then) {
         if (r.ok() && r.json.isObject() && !r.json["access_token"].toString().isEmpty()) {
             takeSession(r.json.toObject());
             for (const auto &then : std::exchange(m_waitingForToken, {}))
-                then({});
-        } else if (r.status == 400 || revoked.contains(r.code())) {
-            setError("signed_out");
+                then(Error::None);
+        } else if (sessionRevoked(r)) {
+            setError(Error::SignedOut);
             forgetSession();
         } else {
-            const QString failure = r.status == 0 ? "network"
-                : r.status == 429 || r.code().startsWith("over_") ? "rate_limit" : "server";
+            const Error error = transientError(r);
             for (const auto &then : std::exchange(m_waitingForToken, {}))
-                then(failure);
+                then(error);
         }
     });
 }
 
-void Account::rpc(const QString &name, const QJsonObject &args, Done done, bool quiet) {
+void Account::rpc(const QString &name, const QJsonObject &args, Done done, Errors errors) {
     if (m_state != SignedIn)
         return;
-    if (!quiet)
+    if (errors == Errors::Shown)
         begin();
-    rpcAttempt(name, args, std::move(done), quiet, false);
+    rpcAttempt(name, args, std::move(done), errors, false);
 }
 
-void Account::rpcAttempt(const QString &name, const QJsonObject &args, Done done, bool quiet, bool retried) {
-    withFreshToken([this, name, args, done, quiet, retried](const QString &failure) {
-        if (!failure.isEmpty()) {
-            if (failure == "signed_out")
-                return;
-            if (!quiet) {
+void Account::rpcAttempt(const QString &name, const QJsonObject &args, Done done, Errors errors, bool retried) {
+    const bool shown = errors == Errors::Shown;
+    withFreshToken([this, name, args, done, errors, shown, retried](Error error) {
+        if (error == Error::SignedOut)
+            return;
+        if (error != Error::None) {
+            if (shown) {
                 end();
-                setError(failure);
+                setError(error);
             }
             return;
         }
-        post("/rest/v1/rpc/" + name, args, m_accessToken, [this, name, args, done, quiet, retried](const Response &r) {
+        post("/rest/v1/rpc/" + name, args, m_accessToken, [this, name, args, done, errors, shown, retried](const Response &r) {
             if (r.status == 401 && !retried) {
                 m_expiresAt = {};
-                rpcAttempt(name, args, done, quiet, true);
+                rpcAttempt(name, args, done, errors, true);
                 return;
             }
-            if (!quiet)
+            if (shown)
                 end();
-            if (r.ok()) {
+            if (r.ok())
                 done(r.json);
-                return;
-            }
-            if (quiet)
-                return;
-            static const QStringList known{"username_invalid", "username_taken", "no_username", "code_invalid", "own_code"};
-            setError(r.status == 0 ? "network" : known.contains(r.code()) ? r.code() : "server");
+            else if (shown)
+                setError(databaseError(r));
         });
     });
 }
@@ -407,16 +437,14 @@ void Account::post(const QString &path, const QJsonObject &body, const QString &
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
     request.setTransferTimeout(TimeoutMs);
     QNetworkReply *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    const int generation = m_generation;
-    connect(reply, &QNetworkReply::finished, this, [this, reply, handler, generation] {
+    const int signOuts = m_signOuts;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, handler, signOuts] {
         reply->deleteLater();
-        if (generation != m_generation)
+        if (signOuts != m_signOuts)
             return;
         Response r;
         r.status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        const QByteArray data = reply->readAll().trimmed();
-        if (!data.isEmpty())
-            r.json = QJsonDocument::fromJson("[" + data + "]").array().first();
+        r.json = parseJsonValue(reply->readAll());
         handler(r);
     });
 }
@@ -482,7 +510,7 @@ void Account::store() {
 
 void Account::begin() {
     ++m_busy;
-    m_error.clear();
+    m_error = Error::None;
     emit changed();
 }
 
@@ -491,8 +519,8 @@ void Account::end() {
     emit changed();
 }
 
-void Account::setError(const QString &code) {
-    m_error = code;
+void Account::setError(Error error) {
+    m_error = error;
     emit changed();
-    emit notice(message(code), true);
+    emit notice(message(error), true);
 }

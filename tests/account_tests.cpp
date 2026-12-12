@@ -79,7 +79,7 @@ private slots:
         QCOMPARE(account.userId(), QString("u1"));
         QCOMPARE(account.email(), QString("lena@example.com"));
         QVERIFY(!account.busy());
-        QCOMPARE(account.error(), QString());
+        QCOMPARE(account.error(), Account::Error::None);
 
         Account again(store, server.url(), "test-key", "test/pengu");
         QCOMPARE(again.state(), Account::SignedIn);
@@ -104,33 +104,33 @@ private slots:
         QTRY_COMPARE(account.state(), Account::CodeSent);
 
         account.verifyCode("654321");
-        QTRY_COMPARE(account.error(), QString("code_wrong"));
+        QTRY_COMPARE(account.error(), Account::Error::CodeWrong);
         QCOMPARE(account.state(), Account::CodeSent);
         QVERIFY(!account.busy());
 
         otpReply = {429, "{\"code\":429,\"error_code\":\"over_email_send_rate_limit\",\"msg\":\"wait\"}"};
         account.sendCode("lena@example.com");
-        QTRY_COMPARE(account.error(), QString("rate_limit"));
+        QTRY_COMPARE(account.error(), Account::Error::RateLimit);
         QCOMPARE(account.state(), Account::CodeSent);
 
         otpReply = {400, "{\"code\":400,\"error_code\":\"email_address_not_authorized\",\"msg\":\"no\"}"};
         account.sendCode("lena@example.com");
-        QTRY_COMPARE(account.error(), QString("email_not_authorized"));
+        QTRY_COMPARE(account.error(), Account::Error::EmailNotAuthorized);
 
         QTRY_VERIFY(!account.busy());
         const qsizetype sent = server.requests.size();
         QSignalSpy notices(&account, &Account::notice);
         account.sendCode("nope");
-        QCOMPARE(account.error(), QString("email_invalid"));
-        QCOMPARE(account.errorMessage(), Account::message("email_invalid"));
+        QCOMPARE(account.error(), Account::Error::EmailInvalid);
+        QCOMPARE(account.errorMessage(), Account::message(Account::Error::EmailInvalid));
         account.sendCode("nope");
         QCOMPARE(notices.count(), 2);
-        QCOMPARE(notices[1][0].toString(), Account::message("email_invalid"));
+        QCOMPARE(notices[1][0].toString(), Account::message(Account::Error::EmailInvalid));
         QCOMPARE(notices[1][1].toBool(), true);
         account.verifyCode("12ab");
-        QCOMPARE(account.error(), QString("code_wrong"));
+        QCOMPARE(account.error(), Account::Error::CodeWrong);
         account.clearError();
-        QCOMPARE(account.error(), QString());
+        QCOMPARE(account.error(), Account::Error::None);
         QCOMPARE(account.errorMessage(), QString());
         QTest::qWait(50);
         QCOMPARE(server.requests.size(), sent);
@@ -191,7 +191,7 @@ private slots:
         rejectAll = true;
         const qsizetype third = server.requests.size();
         account.chooseUsername("lena3");
-        QTRY_COMPARE(account.error(), QString("server"));
+        QTRY_COMPARE(account.error(), Account::Error::Server);
         QTest::qWait(100);
         QCOMPARE(account.username(), QString("lena2"));
         QCOMPARE(server.requests.size(), third + 3);
@@ -215,7 +215,7 @@ private slots:
         Account account(store, server.url(), "test-key", "test/pengu");
         signIn(account);
         QTRY_COMPARE(account.state(), Account::SignedOut);
-        QCOMPARE(account.error(), QString("signed_out"));
+        QCOMPARE(account.error(), Account::Error::SignedOut);
         QVERIFY(!account.usernameKnown());
         QVERIFY(!contents(store).contains("r1"));
         QVERIFY(!contents(store).contains("a1"));
@@ -233,7 +233,7 @@ private slots:
         Account account(dir.filePath("account.json"), url, "test-key", "test/pengu");
         account.sendCode("lena@example.com");
         QVERIFY(account.busy());
-        QTRY_COMPARE(account.error(), QString("network"));
+        QTRY_COMPARE(account.error(), Account::Error::Network);
         QVERIFY(!account.busy());
         QCOMPARE(account.state(), Account::SignedOut);
     }
@@ -284,17 +284,15 @@ private slots:
     }
 
     void everyAccountErrorHasItsOwnMessage() {
-        const QStringList codes{"network", "email_invalid", "email_not_authorized", "rate_limit",
-                                "code_wrong", "signed_out", "username_invalid", "username_taken",
-                                "no_username", "code_invalid", "own_code", "not_a_code"};
-        const QString fallback = Account::message("server");
-        QSet<QString> seen{fallback};
-        for (const QString &code : codes) {
-            const QString text = Account::message(code);
-            QVERIFY2(!seen.contains(text), qPrintable(code));
+        const QMetaEnum errors = QMetaEnum::fromType<Account::Error>();
+        QSet<QString> seen;
+        for (int i = 0; i < errors.keyCount(); ++i) {
+            const auto error = Account::Error(errors.value(i));
+            const QString text = Account::message(error);
+            QCOMPARE(text.isEmpty(), error == Account::Error::None);
+            QVERIFY2(!seen.contains(text), errors.key(i));
             seen.insert(text);
         }
-        QCOMPARE(Account::message("something_new"), fallback);
     }
 
     void scannedTextIsChecked() {
@@ -319,7 +317,7 @@ private slots:
         QTRY_COMPARE(server.paths().count("/rest/v1/rpc/list_friends"), 1);
         const qsizetype sent = server.requests.size();
         account.addFriend("hello");
-        QCOMPARE(account.error(), QString("not_a_code"));
+        QCOMPARE(account.error(), Account::Error::NotACode);
         QTest::qWait(50);
         QCOMPARE(server.requests.size(), sent);
     }
@@ -350,15 +348,15 @@ private slots:
         QTRY_VERIFY(!account.busy());
         const qsizetype sent = server.requests.size();
         account.chooseUsername("ab");
-        QCOMPARE(account.error(), QString("username_invalid"));
+        QCOMPARE(account.error(), Account::Error::UsernameInvalid);
         account.chooseUsername("lena-1");
-        QCOMPARE(account.error(), QString("username_invalid"));
+        QCOMPARE(account.error(), Account::Error::UsernameInvalid);
         QTest::qWait(50);
         QCOMPARE(server.requests.size(), sent);
 
         replies["/rest/v1/rpc/set_username"] = {400, "{\"code\":\"P0001\",\"message\":\"username_taken\",\"details\":null,\"hint\":null}"};
         account.chooseUsername("max");
-        QTRY_COMPARE(account.error(), QString("username_taken"));
+        QTRY_COMPARE(account.error(), Account::Error::UsernameTaken);
         QCOMPARE(account.username(), QString("lena"));
         QCOMPARE(saved.count(), 1);
     }
@@ -424,10 +422,10 @@ private slots:
 
         replies["/rest/v1/rpc/redeem_friend_code"] = {400, "{\"code\":\"P0001\",\"message\":\"own_code\"}"};
         account.addFriend(friendLink(code));
-        QTRY_COMPARE(account.error(), QString("own_code"));
+        QTRY_COMPARE(account.error(), Account::Error::OwnCode);
         replies["/rest/v1/rpc/redeem_friend_code"] = {400, "{\"code\":\"P0001\",\"message\":\"code_invalid\"}"};
         account.addFriend(code);
-        QTRY_COMPARE(account.error(), QString("code_invalid"));
+        QTRY_COMPARE(account.error(), Account::Error::CodeInvalid);
         QCOMPARE(added.count(), 1);
     }
 
@@ -490,7 +488,7 @@ private slots:
         QTRY_COMPARE(account.friends().size(), 1);
 
         account.deleteAccount();
-        QTRY_COMPARE(account.error(), QString("server"));
+        QTRY_COMPARE(account.error(), Account::Error::Server);
         QCOMPARE(account.state(), Account::SignedIn);
         QCOMPARE(deleted.count(), 0);
 
@@ -523,13 +521,13 @@ private slots:
         QTRY_VERIFY(!account.busy());
 
         account.chooseUsername("lena");
-        QTRY_COMPARE(account.error(), QString("rate_limit"));
+        QTRY_COMPARE(account.error(), Account::Error::RateLimit);
         QCOMPARE(account.state(), Account::SignedIn);
         QVERIFY(contents(store).contains("r1"));
 
         refreshReply = {402, "{\"message\":\"project restricted\"}"};
         account.chooseUsername("lena");
-        QTRY_COMPARE(account.error(), QString("server"));
+        QTRY_COMPARE(account.error(), Account::Error::Server);
         QCOMPARE(account.state(), Account::SignedIn);
         QVERIFY(contents(store).contains("r1"));
     }

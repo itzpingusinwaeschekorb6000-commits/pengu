@@ -11,10 +11,10 @@
 
 class Account : public QObject {
     Q_OBJECT
+    Q_CLASSINFO("RegisterEnumClassesUnscoped", "false")
     Q_PROPERTY(bool configured READ configured CONSTANT)
     Q_PROPERTY(State state READ state NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
-    Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY changed)
     Q_PROPERTY(QString email READ email NOTIFY changed)
     Q_PROPERTY(QString pendingEmail READ pendingEmail NOTIFY changed)
@@ -32,6 +32,11 @@ class Account : public QObject {
 public:
     enum State { SignedOut, CodeSent, SignedIn };
     Q_ENUM(State)
+    enum class Error {
+        None, Network, Server, EmailInvalid, EmailNotAuthorized, RateLimit, CodeWrong, SignedOut,
+        UsernameInvalid, UsernameTaken, NoUsername, CodeInvalid, OwnCode, NotACode
+    };
+    Q_ENUM(Error)
 
     // Empty url or key switch the account off. repo is where friend links point.
     Account(const QString &storePath, const QString &url, const QString &key,
@@ -48,14 +53,13 @@ public:
     static QString friendLinkFor(const QString &repo, const QString &code);
     static QString normalizeUsername(const QString &name) { return name.trimmed().toLower(); }
     static bool validUsername(const QString &name);
-    // Unknown codes read as a server problem.
-    static QString message(const QString &code);
+    static QString message(Error error);
 
     bool configured() const { return !m_url.isEmpty() && !m_key.isEmpty(); }
     State state() const { return m_state; }
     bool busy() const { return m_busy > 0; }
-    QString error() const { return m_error; }
-    QString errorMessage() const { return m_error.isEmpty() ? QString() : message(m_error); }
+    Error error() const { return m_error; }
+    QString errorMessage() const { return message(m_error); }
     QString email() const { return m_email; }
     QString pendingEmail() const { return m_pendingEmail; }
     QString userId() const { return m_userId; }
@@ -105,30 +109,39 @@ private:
     struct Response {
         int status = 0;
         QJsonValue json;
+        bool answered() const { return status != 0; }
         bool ok() const { return status >= 200 && status < 300; }
         // Supabase Auth names its errors in error_code, the database in message.
         QString code() const;
     };
     using Handler = std::function<void(const Response &)>;
     using Done = std::function<void(const QJsonValue &)>;
+    // Error::None once the token is fresh.
+    using TokenReady = std::function<void(Error)>;
+    enum class Errors { Shown, Hidden };
+    enum class Newcomers { Announced, Quiet };
 
-    void rpc(const QString &name, const QJsonObject &args, Done done, bool quiet = false);
+    static bool sessionRevoked(const Response &r);
+    static Error transientError(const Response &r);
+    static Error databaseError(const Response &r);
 
+    void rpc(const QString &name, const QJsonObject &args, Done done, Errors errors = Errors::Shown);
     void post(const QString &path, const QJsonObject &body, const QString &bearer, Handler handler);
-    void rpcAttempt(const QString &name, const QJsonObject &args, Done done, bool quiet, bool retried);
-    void withFreshToken(std::function<void(const QString &)> then);
+    void rpcAttempt(const QString &name, const QJsonObject &args, Done done, Errors errors, bool retried);
+    void withFreshToken(TokenReady then);
     void takeSession(const QJsonObject &session);
     void forgetSession();
     void load();
     void store();
     void begin();
     void end();
-    void setError(const QString &code);
-    void setFriends(const QVariantList &friends, bool announce = true);
+    void setError(Error error);
+    void setFriends(const QVariantList &friends, Newcomers newcomers = Newcomers::Announced);
 
     QString m_storePath, m_url, m_key, m_repo;
     State m_state = SignedOut;
-    QString m_error, m_email, m_pendingEmail, m_userId, m_username;
+    Error m_error = Error::None;
+    QString m_email, m_pendingEmail, m_userId, m_username;
     QString m_accessToken, m_refreshToken;
     QVariantList m_friends;
     bool m_usernameKnown = false;
@@ -137,8 +150,8 @@ private:
     QDateTime m_friendCodeExpires;
     QDateTime m_expiresAt;
     int m_busy = 0;
-    int m_generation = 0;
+    int m_signOuts = 0;
     bool m_refreshing = false;
-    QList<std::function<void(const QString &)>> m_waitingForToken;
+    QList<TokenReady> m_waitingForToken;
     QNetworkAccessManager m_network;
 };

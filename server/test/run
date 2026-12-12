@@ -9,6 +9,7 @@ pg_ctl -D "$DATA/db" -o "-k $DATA -c listen_addresses=''" -l "$DATA/log" -w star
 
 run() { PGOPTIONS="-c client_min_messages=warning" psql -X -q -h "$DATA" -U postgres -d postgres -v ON_ERROR_STOP=1 "$@"; }
 run -f "$HERE/auth-stub.sql"
-run -f "$HERE/../schema.sql"
-run -f "$HERE/../schema.sql"
+for pasted in once again; do
+    run -f "$HERE/../schema.sql"
+done
 run -o /dev/null -f "$HERE/tests.sql"

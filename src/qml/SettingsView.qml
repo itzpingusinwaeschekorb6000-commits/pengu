@@ -214,7 +214,7 @@ Flickable {
             }
             Label {
                 width: 280
-                visible: account.error !== ""
+                visible: account.errorMessage !== ""
                 wrapMode: Text.Wrap
                 color: "#f0a35e"
                 font.pixelSize: 13
