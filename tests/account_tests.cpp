@@ -26,9 +26,9 @@ class AccountTests : public QObject {
     // Signs in through the fake server's /otp and /verify.
     static void signIn(Account &account) {
         account.sendCode("lena@example.com");
-        QTRY_COMPARE(account.state(), QString("codeSent"));
+        QTRY_COMPARE(account.state(), Account::CodeSent);
         account.verifyCode("123456");
-        QTRY_COMPARE(account.state(), QString("signedIn"));
+        QTRY_COMPARE(account.state(), Account::SignedIn);
     }
 
     static QByteArray contents(const QString &path) {
@@ -64,10 +64,10 @@ private slots:
         QCOMPARE(store, dir.filePath("account.json"));
         Account account(store, server.url(), "test-key", "test/pengu");
         QVERIFY(account.configured());
-        QCOMPARE(account.state(), QString("signedOut"));
+        QCOMPARE(account.state(), Account::SignedOut);
 
         account.sendCode("Lena@Example.com ");
-        QTRY_COMPARE(account.state(), QString("codeSent"));
+        QTRY_COMPARE(account.state(), Account::CodeSent);
         QCOMPARE(account.pendingEmail(), QString("lena@example.com"));
         QCOMPARE(server.requests.size(), 1);
         const FakeServer::Request otp = server.requests[0];
@@ -78,7 +78,7 @@ private slots:
         QCOMPARE(otp.json(), (QJsonObject{{"email", "lena@example.com"}, {"create_user", true}}));
 
         account.verifyCode(" 123 456 ");
-        QTRY_COMPARE(account.state(), QString("signedIn"));
+        QTRY_COMPARE(account.state(), Account::SignedIn);
         const FakeServer::Request verify = server.requests[1];
         QCOMPARE(verify.path, QString("/auth/v1/verify"));
         QCOMPARE(verify.json(), (QJsonObject{{"type", "email"}, {"email", "lena@example.com"}, {"token", "123456"}}));
@@ -89,7 +89,7 @@ private slots:
 
         // Still signed in after a restart, from a file only the user can read.
         Account again(store, server.url(), "test-key", "test/pengu");
-        QCOMPARE(again.state(), QString("signedIn"));
+        QCOMPARE(again.state(), Account::SignedIn);
         QCOMPARE(again.userId(), QString("u1"));
         const QFileDevice::Permissions perms = QFile::permissions(store);
         QVERIFY(perms & QFileDevice::ReadOwner && perms & QFileDevice::WriteOwner);
@@ -108,17 +108,17 @@ private slots:
         };
         Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
         account.sendCode("lena@example.com");
-        QTRY_COMPARE(account.state(), QString("codeSent"));
+        QTRY_COMPARE(account.state(), Account::CodeSent);
 
         account.verifyCode("654321");
         QTRY_COMPARE(account.error(), QString("code_wrong"));
-        QCOMPARE(account.state(), QString("codeSent"));
+        QCOMPARE(account.state(), Account::CodeSent);
         QVERIFY(!account.busy());
 
         otpReply = {429, "{\"code\":429,\"error_code\":\"over_email_send_rate_limit\",\"msg\":\"wait\"}"};
         account.sendCode("lena@example.com");
         QTRY_COMPARE(account.error(), QString("rate_limit"));
-        QCOMPARE(account.state(), QString("codeSent"));
+        QCOMPARE(account.state(), Account::CodeSent);
 
         otpReply = {400, "{\"code\":400,\"error_code\":\"email_address_not_authorized\",\"msg\":\"no\"}"};
         account.sendCode("lena@example.com");
@@ -209,7 +209,7 @@ private slots:
         QTest::qWait(100);
         QCOMPARE(account.username(), QString("lena2"));
         QCOMPARE(server.requests.size(), third + 3);
-        QCOMPARE(account.state(), QString("signedIn"));
+        QCOMPARE(account.state(), Account::SignedIn);
         QVERIFY(!account.busy());
     }
 
@@ -229,7 +229,7 @@ private slots:
         Account account(store, server.url(), "test-key", "test/pengu");
         // Signing in loads the username, which needs a refresh first.
         signIn(account);
-        QTRY_COMPARE(account.state(), QString("signedOut"));
+        QTRY_COMPARE(account.state(), Account::SignedOut);
         QCOMPARE(account.error(), QString("signed_out"));
         QVERIFY(!account.usernameKnown());
         QVERIFY(!contents(store).contains("r1"));
@@ -250,7 +250,7 @@ private slots:
         QVERIFY(account.busy());
         QTRY_COMPARE(account.error(), QString("network"));
         QVERIFY(!account.busy());
-        QCOMPARE(account.state(), QString("signedOut"));
+        QCOMPARE(account.state(), Account::SignedOut);
     }
 
     void signOutForgetsTheSession() {
@@ -267,14 +267,14 @@ private slots:
         Account account(store, server.url(), "test-key", "test/pengu");
         signIn(account);
         account.signOut();
-        QCOMPARE(account.state(), QString("signedOut"));
+        QCOMPARE(account.state(), Account::SignedOut);
         QCOMPARE(account.userId(), QString());
         QCOMPARE(account.email(), QString());
         QTRY_VERIFY(server.paths().contains("/auth/v1/logout?scope=local"));
         QCOMPARE(server.requests.last().headers.value("authorization"), QString("Bearer a1"));
         QVERIFY(!contents(store).contains("r1"));
         Account again(store, server.url(), "test-key", "test/pengu");
-        QCOMPARE(again.state(), QString("signedOut"));
+        QCOMPARE(again.state(), Account::SignedOut);
     }
 
     void brokenSessionFileIsIgnored() {
@@ -282,13 +282,13 @@ private slots:
         const QString store = dir.filePath("account.json");
         write(store, "garbage");
         Account account(store, "http://127.0.0.1:9", "test-key", "test/pengu");
-        QCOMPARE(account.state(), QString("signedOut"));
+        QCOMPARE(account.state(), Account::SignedOut);
 
         // Without a server address the account stays switched off.
         Account off(dir.filePath("other.json"), "", "", "test/pengu");
         QVERIFY(!off.configured());
         off.sendCode("lena@example.com");
-        QCOMPARE(off.state(), QString("signedOut"));
+        QCOMPARE(off.state(), Account::SignedOut);
         QVERIFY(!off.busy());
 
         write(dir.filePath("server.json"), "{\"url\": \" https://abc.supabase.co/ \", \"key\": \"sb_publishable_x\"}");
@@ -513,12 +513,12 @@ private slots:
         // A failure keeps the account.
         account.deleteAccount();
         QTRY_COMPARE(account.error(), QString("server"));
-        QCOMPARE(account.state(), QString("signedIn"));
+        QCOMPARE(account.state(), Account::SignedIn);
         QCOMPARE(deleted.count(), 0);
 
         replies["/rest/v1/rpc/delete_account"] = {204, ""};
         account.deleteAccount();
-        QTRY_COMPARE(account.state(), QString("signedOut"));
+        QTRY_COMPARE(account.state(), Account::SignedOut);
         QCOMPARE(deleted.count(), 1);
         QCOMPARE(account.friends().size(), 0);
         QVERIFY(!contents(store).contains("r1"));
@@ -547,13 +547,13 @@ private slots:
 
         account.chooseUsername("lena");
         QTRY_COMPARE(account.error(), QString("rate_limit"));
-        QCOMPARE(account.state(), QString("signedIn"));
+        QCOMPARE(account.state(), Account::SignedIn);
         QVERIFY(contents(store).contains("r1"));
 
         refreshReply = {402, "{\"message\":\"project restricted\"}"};
         account.chooseUsername("lena");
         QTRY_COMPARE(account.error(), QString("server"));
-        QCOMPARE(account.state(), QString("signedIn"));
+        QCOMPARE(account.state(), Account::SignedIn);
         QVERIFY(contents(store).contains("r1"));
     }
 

@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import Pengu
 
 // Notifications, preferences and account settings.
 Flickable {
@@ -93,20 +94,20 @@ Flickable {
         Section { text: qsTr("ACCOUNT") }
         Group {
             SettingRow {
-                visible: account.state !== "signedIn"
+                visible: account.state !== Account.SignedIn
                 title: qsTr("Account")
                 description: !account.configured ? qsTr("The Pengu server isn't set up yet.")
                     : qsTr("Not signed in. Sign in to add friends.")
                 PillButton { visible: account.configured; text: qsTr("Sign in"); fill: Ui.blue; onClicked: settings.openFriends() }
             }
             SettingRow {
-                visible: account.state === "signedIn"
+                visible: account.state === Account.SignedIn
                 title: qsTr("Signed in")
                 description: account.email
                 PillButton { text: qsTr("Sign out"); fill: Ui.cardHi; enabled: !account.busy; onClicked: account.signOut() }
             }
             SettingRow {
-                visible: account.state === "signedIn"
+                visible: account.state === Account.SignedIn
                 title: qsTr("Username")
                 description: account.username !== "" ? "@" + account.username : qsTr("Not chosen yet")
                 PillButton {
@@ -121,7 +122,7 @@ Flickable {
                 }
             }
             SettingRow {
-                visible: account.state === "signedIn"
+                visible: account.state === Account.SignedIn
                 title: qsTr("Delete Account")
                 description: qsTr("Removes your account, username and friends from the server. Your island and habits stay on this device.")
                 PillButton { text: qsTr("Delete"); fill: Ui.red; enabled: !account.busy; onClicked: confirmDeleteAccount.open() }

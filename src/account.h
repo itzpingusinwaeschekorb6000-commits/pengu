@@ -29,7 +29,7 @@
 class Account : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool configured READ configured CONSTANT)
-    Q_PROPERTY(QString state READ state NOTIFY changed)
+    Q_PROPERTY(State state READ state NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY changed)
@@ -47,6 +47,10 @@ class Account : public QObject {
     Q_PROPERTY(QDateTime friendCodeExpires READ friendCodeExpires NOTIFY friendCodeChanged)
 
 public:
+    // CodeSent: waiting for the code from the email.
+    enum State { SignedOut, CodeSent, SignedIn };
+    Q_ENUM(State)
+
     // url and key come from src/data/server.json; empty ones switch the
     // account off. repo is where the friend links point (PENGU_REPO).
     Account(const QString &storePath, const QString &url, const QString &key,
@@ -68,8 +72,7 @@ public:
     static QString message(const QString &code);
 
     bool configured() const { return !m_url.isEmpty() && !m_key.isEmpty(); }
-    // "signedOut", "codeSent" (waiting for the code from the email) or "signedIn".
-    QString state() const { return m_state; }
+    State state() const { return m_state; }
     bool busy() const { return m_busy > 0; }
     QString error() const { return m_error; }
     QString errorMessage() const { return m_error.isEmpty() ? QString() : message(m_error); }
@@ -152,7 +155,7 @@ private:
     void setFriends(const QVariantList &friends, bool announce = true);
 
     QString m_storePath, m_url, m_key, m_repo;
-    QString m_state = "signedOut";
+    State m_state = SignedOut;
     QString m_error, m_email, m_pendingEmail, m_userId, m_username;
     QString m_accessToken, m_refreshToken;
     QVariantList m_friends;

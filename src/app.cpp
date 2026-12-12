@@ -29,6 +29,7 @@ App::App(const Setup &setup)
     qmlRegisterType<TileMap>("Pengu", 1, 0, "TileMap");
     qmlRegisterType<QrCode>("Pengu", 1, 0, "QrCode");
     qmlRegisterUncreatableType<Island>("Pengu", 1, 0, "Island", "Provided by the game");
+    qmlRegisterUncreatableType<Account>("Pengu", 1, 0, "Account", "Provided by the app");
 
     auto *context = m_engine.rootContext();
     context->setContextProperty("translator", &m_translator);

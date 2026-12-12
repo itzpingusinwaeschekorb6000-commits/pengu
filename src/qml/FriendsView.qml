@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import Pengu
 
 // The account and the friends: sign in with a code from an email, pick a
 // username, show "My QR code" or scan a friend's.
@@ -11,6 +12,15 @@ Flickable {
     clip: true
     boundsBehavior: Flickable.StopAtBounds
     ScrollBar.vertical: ScrollBar {}
+
+    // The one card that shows, step by step. "loading": right after signing
+    // in on another device the username isn't known yet, which is not the
+    // same as having none.
+    readonly property string stage: !account.configured ? "unavailable"
+        : account.state === Account.SignedOut ? "signedOut"
+        : account.state === Account.CodeSent ? "codeSent"
+        : !account.usernameKnown ? "loading"
+        : account.username === "" ? "pickUsername" : "ready"
 
     // Esc and Android's back: closes the QR code or a question first.
     function back() {
@@ -67,14 +77,14 @@ Flickable {
 
         // ------------------------------------------------- not set up
         Card {
-            visible: !account.configured
+            visible: view.stage === "unavailable"
             Title { text: qsTr("Friends are coming soon") }
             Hint { text: qsTr("Friends need the Pengu server, and it isn't set up yet. Everything else works as before.") }
         }
 
         // ------------------------------------------------- signed out
         Card {
-            visible: account.configured && account.state === "signedOut"
+            visible: view.stage === "signedOut"
             Title { text: qsTr("Sign in to add friends") }
             Hint { text: qsTr("Enter your email. Pengu sends you a code, no password needed. Your island stays on this device.") }
             Field {
@@ -96,7 +106,7 @@ Flickable {
 
         // ------------------------------------------------- code sent
         Card {
-            visible: account.configured && account.state === "codeSent"
+            visible: view.stage === "codeSent"
             Title { text: qsTr("Check your email") }
             Hint { text: qsTr("We sent a code to %1. Enter it here.").arg(account.pendingEmail) }
             Field {
@@ -124,10 +134,8 @@ Flickable {
         }
 
         // ------------------------------------------------- loading the account
-        // Right after signing in on another device: the username isn't
-        // known yet, which is not the same as having none.
         Card {
-            visible: account.state === "signedIn" && !account.usernameKnown
+            visible: view.stage === "loading"
             Title { text: qsTr("Loading your account…") }
             Hint { text: qsTr("If this takes long, check your internet.") }
             PillButton { Layout.alignment: Qt.AlignRight; text: qsTr("Try again"); fill: Ui.cardHi; onClicked: account.refresh() }
@@ -135,7 +143,7 @@ Flickable {
 
         // ------------------------------------------------- pick a username
         Card {
-            visible: account.state === "signedIn" && account.usernameKnown && account.username === ""
+            visible: view.stage === "pickUsername"
             Title { text: qsTr("Pick your username") }
             Hint { text: qsTr("Your friends see this name. 3 to 20 letters (a–z), digits or _.") }
             Field {
@@ -157,7 +165,7 @@ Flickable {
 
         // ------------------------------------------------- signed in
         ColumnLayout {
-            visible: account.state === "signedIn" && account.username !== ""
+            visible: view.stage === "ready"
             Layout.fillWidth: true
             spacing: 12
 

@@ -43,7 +43,7 @@ QPair<QString, QString> Account::readServer(const QString &path) {
 // ------------------------------------------------------------------ sign in
 
 void Account::sendCode(const QString &email) {
-    if (!configured() || m_state == "signedIn")
+    if (!configured() || m_state == SignedIn)
         return;
     const QString address = email.trimmed().toLower();
     static const QRegularExpression valid("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -57,7 +57,7 @@ void Account::sendCode(const QString &email) {
         end();
         if (r.ok()) {
             m_pendingEmail = address;
-            m_state = "codeSent";
+            m_state = CodeSent;
             store();
             emit changed();
             return;
@@ -77,7 +77,7 @@ void Account::sendCode(const QString &email) {
 }
 
 void Account::verifyCode(const QString &code) {
-    if (!configured() || m_state != "codeSent")
+    if (!configured() || m_state != CodeSent)
         return;
     QString token = code;
     token.remove(QRegularExpression("\\s"));
@@ -108,20 +108,20 @@ void Account::verifyCode(const QString &code) {
 }
 
 void Account::changeEmail() {
-    if (m_state != "codeSent")
+    if (m_state != CodeSent)
         return;
-    m_state = "signedOut";
+    m_state = SignedOut;
     m_error.clear();
     store();
     emit changed();
 }
 
 void Account::signOut() {
-    if (m_state == "codeSent") {
+    if (m_state == CodeSent) {
         changeEmail();
         return;
     }
-    if (m_state != "signedIn")
+    if (m_state != SignedIn)
         return;
     // Ends this device's session on the server; the answer doesn't matter,
     // the session is forgotten here either way.
@@ -307,7 +307,7 @@ void Account::takeSession(const QJsonObject &session) {
         m_userId = user.value("id").toString();
         m_email = user.value("email").toString();
     }
-    m_state = "signedIn";
+    m_state = SignedIn;
     m_pendingEmail.clear();
     store();
     emit changed();
@@ -315,7 +315,7 @@ void Account::takeSession(const QJsonObject &session) {
 
 void Account::forgetSession() {
     ++m_generation;
-    m_state = "signedOut";
+    m_state = SignedOut;
     m_email.clear();
     m_userId.clear();
     m_username.clear();
@@ -374,7 +374,7 @@ void Account::withFreshToken(std::function<void(const QString &)> then) {
 }
 
 void Account::rpc(const QString &name, const QJsonObject &args, Done done, bool quiet) {
-    if (m_state != "signedIn")
+    if (m_state != SignedIn)
         return;
     if (!quiet)
         begin();
@@ -459,7 +459,7 @@ void Account::load() {
     m_refreshToken = o.value("refreshToken").toString();
     m_userId = o.value("userId").toString();
     if (!m_refreshToken.isEmpty() && !m_userId.isEmpty()) {
-        m_state = "signedIn";
+        m_state = SignedIn;
         m_email = o.value("email").toString();
         m_username = o.value("username").toString();
         m_usernameKnown = o.value("usernameKnown").toBool() || !m_username.isEmpty();
@@ -475,19 +475,19 @@ void Account::load() {
         m_refreshToken.clear();
         m_userId.clear();
         if (o.value("codeSent").toBool() && !m_pendingEmail.isEmpty())
-            m_state = "codeSent";
+            m_state = CodeSent;
     }
 }
 
 void Account::store() {
-    if (m_state == "signedOut" && m_pendingEmail.isEmpty()) {
+    if (m_state == SignedOut && m_pendingEmail.isEmpty()) {
         QFile::remove(m_storePath);
         return;
     }
     QJsonObject o{{"version", 1}, {"pendingEmail", m_pendingEmail}};
-    if (m_state == "codeSent")
+    if (m_state == CodeSent)
         o["codeSent"] = true;
-    if (m_state == "signedIn") {
+    if (m_state == SignedIn) {
         o["email"] = m_email;
         o["userId"] = m_userId;
         o["username"] = m_username;
