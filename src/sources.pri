@@ -5,6 +5,7 @@ INCLUDEPATH += $$PWD
 
 HEADERS += \
     $$PWD/account.h \
+    $$PWD/app.h \
     $$PWD/catalog.h \
     $$PWD/game.h \
     $$PWD/habits.h \
@@ -22,6 +23,7 @@ HEADERS += \
 
 SOURCES += \
     $$PWD/account.cpp \
+    $$PWD/app.cpp \
     $$PWD/catalog.cpp \
     $$PWD/game.cpp \
     $$PWD/habits.cpp \

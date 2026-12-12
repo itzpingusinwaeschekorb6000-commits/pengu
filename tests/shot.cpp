@@ -6,7 +6,7 @@
 #include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
-#include <QQmlContext>
+#include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QJSValue>
@@ -14,14 +14,7 @@
 #include <QMouseEvent>
 #include <QPointingDevice>
 
-#include "account.h"
-#include "game.h"
-#include "qrcode.h"
-#include "scanner.h"
-#include "theme.h"
-#include "tilemap.h"
-#include "translator.h"
-#include "updater.h"
+#include "app.h"
 
 static void pump(int ms);
 
@@ -56,46 +49,31 @@ int main(int argc, char *argv[]) {
     if (args.size() < 3)
         return 2;
     QQuickStyle::setStyle("Material");
-    Translator translator;
-    app.installTranslator(&translator);
-    Theme theme(qEnvironmentVariable("PENGU_THEME_DIR", "/nonexistent"));
-    Game game(args.at(1));
-    game.catalog()->setLanguage(translator.language());
-    game.load();
-    qmlRegisterType<TileMap>("Pengu", 1, 0, "TileMap");
-    qmlRegisterType<QrCode>("Pengu", 1, 0, "QrCode");
-    qmlRegisterUncreatableType<Island>("Pengu", 1, 0, "Island", "Provided by the game");
+    App::Setup setup;
+    setup.savePath = args.at(1);
+    setup.themeDirectory = qEnvironmentVariable("PENGU_THEME_DIR", "/nonexistent");
     // Not configured, so it never goes online; steps can still set its state.
-    Updater updater(nullptr, QString());
+    setup.updateRepo.clear();
     // No server: the Friends tab says it isn't set up. With
     // PENGU_ACCOUNT_PREVIEW=state[:username[:friend,friend...]] it shows that
     // state without going online.
     const QStringList accountPreview = qEnvironmentVariable("PENGU_ACCOUNT_PREVIEW").split(':');
     const bool previewAccount = !accountPreview.value(0).isEmpty();
-    Account account(Account::storePathFor(args.at(1)), previewAccount ? "http://preview.invalid" : "",
-                    previewAccount ? "preview" : "", "test/pengu");
+    if (previewAccount) {
+        setup.serverUrl = "http://preview.invalid";
+        setup.serverKey = "preview";
+    }
+    setup.friendRepo = "test/pengu";
+    App pengu(setup);
+    Game &game = pengu.game();
+    QQmlApplicationEngine &engine = pengu.engine();
     if (previewAccount)
-        account.preview(accountPreview.value(0), accountPreview.value(1),
-                        accountPreview.value(2).split(',', Qt::SkipEmptyParts));
-    Scanner scanner;
-    QQmlApplicationEngine engine;
-    auto *c = engine.rootContext();
-    c->setContextProperty("translator", &translator);
-    c->setContextProperty("theme", &theme);
-    c->setContextProperty("game", &game);
-    c->setContextProperty("catalog", game.catalog());
-    c->setContextProperty("profile", game.profile());
-    c->setContextProperty("habits", game.habits());
-    c->setContextProperty("island", game.island());
-    c->setContextProperty("reminders", game.reminders());
-    c->setContextProperty("updater", &updater);
-    c->setContextProperty("account", &account);
-    c->setContextProperty("scanner", &scanner);
+        pengu.account().preview(accountPreview.value(0), accountPreview.value(1),
+                                accountPreview.value(2).split(',', Qt::SkipEmptyParts));
     // PENGU_UPDATE_PREVIEW=available:0.2.99[:0.4] shows the update banner.
     if (const QStringList p = qEnvironmentVariable("PENGU_UPDATE_PREVIEW").split(':'); p.size() >= 2)
-        updater.preview(p.at(0), p.at(1), p.value(2).toDouble());
-    engine.load(QUrl("qrc:/qml/Main.qml"));
-    if (engine.rootObjects().isEmpty())
+        pengu.updater().preview(p.at(0), p.at(1), p.value(2).toDouble());
+    if (!pengu.show())
         return 1;
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     // Steps see the window (and its QML functions) and the game objects.
