@@ -1,0 +1,21 @@
+#!/bin/sh
+# Is the harness worth driving? Builds it, renders the starting island and
+# checks the picture and the save. Writes only to build/.
+set -eu
+
+HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+ROOT="$(git -C "$HERE" rev-parse --show-toplevel)"
+dir="$ROOT/build/verify/doctor"
+
+echo "commit: $(git -C "$ROOT" log --oneline -1)"
+echo "language: $(cat "$HOME/.config/omarchy/language" 2>/dev/null || echo "en (no Omarchy language file)")"
+"$HERE/run" doctor >/dev/null
+
+fail() { echo "doctor: $1" >&2; exit 1; }
+[ -s "$dir/out.png" ] || fail "no picture in $dir/out.png (see $dir/log.txt)"
+grep -q '"fish": 10' "$dir/save.json" || fail "the fresh save does not hold the 10 starting sardines"
+if command -v magick >/dev/null; then
+    mean="$(magick "$dir/out.png" -format '%[fx:mean]' info:)"
+    awk -v m="$mean" 'BEGIN { exit !(m > 0.1) }' || fail "the picture is (nearly) black: mean $mean"
+fi
+echo "doctor: ok ($dir)"

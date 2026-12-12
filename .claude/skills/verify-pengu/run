@@ -1,0 +1,36 @@
+#!/bin/sh
+# One verification run of Pengu, offscreen: run <name> [width height] [step]...
+# Results stay in build/verify/<name>/ (out.png, save.json, log.txt).
+set -eu
+
+ROOT="$(git -C "$(dirname -- "$0")" rev-parse --show-toplevel)"
+name="${1:-}"
+case "$name" in
+    "" | */* | .*) echo "usage: run <name> [width height] [step]..." >&2; exit 2 ;;
+esac
+shift
+dir="$ROOT/build/verify/$name"
+rm -rf "$dir"
+mkdir -p "$dir"
+if [ -n "${PENGU_SAVE:-}" ]; then
+    cp "$PENGU_SAVE" "$dir/save.json"
+fi
+
+# bin/shot runs from the repo root: relative png: names go into the run folder.
+for step do
+    shift
+    case "$step" in
+        png:/*) ;;
+        png:*) step="png:$dir/${step#png:}" ;;
+    esac
+    set -- "$@" "$step"
+done
+
+status=0
+"$ROOT/bin/shot" "$dir/save.json" "$dir/out.png" "$@" >"$dir/log.txt" 2>&1 || status=$?
+cat "$dir/log.txt"
+if [ "$status" -eq 0 ] && grep -qE "^(step failed|no visible)" "$dir/log.txt"; then
+    status=1
+fi
+echo "run $name: $( [ "$status" -eq 0 ] && echo ok || echo "FAILED ($status)" ) -> $dir"
+exit "$status"

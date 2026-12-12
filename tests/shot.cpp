@@ -1,7 +1,9 @@
 // Offscreen screenshot harness: loads the real QML against a scratch save,
-// runs JavaScript steps on the window and saves what the user would see.
-// Usage: shot <save.json> <out.png> [width height] [js step]... ; a step of
-// "wait:<ms>" pauses, "png:<file>" grabs an extra picture.
+// runs steps on the window and saves what the user would see.
+// Usage: shot <save.json> <out.png> [width height] [step]...
+// Steps: tap:<text>[@n], type:<text>, key:<key>, tile:<x>,<y>, dragtile:<x1>,<y1>,<x2>,<y2>,
+// click:<x>,<y>, rclick:<x>,<y>, drag:<x1>,<y1>,<x2>,<y2>, wait:<ms>,
+// png:<file>; anything else is JavaScript.
 
 #include <QDateTime>
 #include <QElapsedTimer>
@@ -13,6 +15,8 @@
 #include <QQuickWindow>
 #include <QJSValue>
 #include <QJsonArray>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QTimer>
 #include <QMouseEvent>
 #include <QPointingDevice>
@@ -68,6 +72,78 @@ static void previewAccount(const QStringList &spec, const QString &store, FakeSe
         const QJsonDocument body = answer.isArray() ? QJsonDocument(answer.toArray()) : QJsonDocument(answer.toObject());
         return {200, body.toJson(QJsonDocument::Compact)};
     };
+}
+
+static void key(QQuickWindow *w, const QString &name) {
+    const QKeyCombination combination = QKeySequence::fromString(name)[0];
+    const QString text = name == "Space" ? " " : name.size() == 1 ? name.toLower() : QString();
+    for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+        QKeyEvent event(type, combination.key(), combination.keyboardModifiers(), text);
+        QGuiApplication::sendEvent(w, &event);
+    }
+}
+
+static void type(QQuickWindow *w, const QString &text) {
+    for (const QChar c : text)
+        for (const QEvent::Type type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+            QKeyEvent event(type, Qt::Key_unknown, Qt::NoModifier, QString(c));
+            QGuiApplication::sendEvent(w, &event);
+        }
+}
+
+static qreal shownOpacity(const QQuickItem *item) {
+    qreal opacity = 1;
+    for (; item; item = item->parentItem())
+        opacity *= item->opacity();
+    return opacity;
+}
+
+// Visible items whose text (or a text field's placeholder) is exactly `text`,
+// as window points, in the order
+// of the item tree (popups come last).
+static QList<QPointF> textAt(QQuickWindow *w, const QString &text) {
+    QList<QPointF> found;
+    const QRectF window(QPointF(0, 0), w->size());
+    std::function<void(QQuickItem *)> visit = [&](QQuickItem *item) {
+        if (!item->isVisible() || shownOpacity(item) < 0.05)
+            return;
+        if (item->property("text").toString() == text || item->property("placeholderText").toString() == text) {
+            const QPointF centre = item->mapToScene(QPointF(item->width() / 2, item->height() / 2));
+            const bool seen = std::any_of(found.cbegin(), found.cend(), [&](const QPointF &p) {
+                return (p - centre).manhattanLength() < 2;
+            });
+            if (window.contains(centre) && !seen)
+                found << centre;
+        }
+        for (QQuickItem *child : item->childItems())
+            visit(child);
+    };
+    QQuickItem *root = w->contentItem();
+    visit(root->parentItem() ? root->parentItem() : root);
+    return found;
+}
+
+// The centre of island tile x,y in window points; null when it isn't on screen.
+static std::optional<QPointF> tileAt(QQuickWindow *w, QQuickItem *view, int x, int y) {
+    QPointF sum;
+    int hits = 0;
+    for (qreal py = 0; py < view->height(); py += 4)
+        for (qreal px = 0; px < view->width(); px += 4) {
+            QVariant tile;
+            QMetaObject::invokeMethod(view, "tileAtView", Q_RETURN_ARG(QVariant, tile), Q_ARG(QVariant, px),
+                                      Q_ARG(QVariant, py));
+            const QPointF t = tile.toPointF();
+            if (int(t.x()) == x && int(t.y()) == y) {
+                sum += view->mapToScene(QPointF(px, py));
+                ++hits;
+            }
+        }
+    if (!hits)
+        return std::nullopt;
+    const QPointF centre = sum / hits;
+    if (!QRectF(QPointF(0, 0), w->size()).contains(centre))
+        return std::nullopt;
+    return centre;
 }
 
 static void pump(int ms) {
@@ -134,6 +210,43 @@ int main(int argc, char *argv[]) {
             const QStringList n = step.mid(5).split(',');
             drag(window, QPointF(n.value(0).toDouble(), n.value(1).toDouble()),
                  QPointF(n.value(2).toDouble(), n.value(3).toDouble()));
+            pump(300);
+        } else if (step.startsWith("tap:")) {
+            QString text = step.mid(4);
+            int pick = 0;
+            if (const qsizetype at = text.lastIndexOf('@'); at > 0 && text.mid(at + 1).toInt() > 0) {
+                pick = text.mid(at + 1).toInt();
+                text.truncate(at);
+            }
+            const QList<QPointF> found = textAt(window, text);
+            if (found.size() > 1) {
+                QStringList where;
+                for (qsizetype n = 0; n < found.size(); ++n)
+                    where << QString("@%1 at %2,%3").arg(n).arg(found[n].x()).arg(found[n].y());
+                qWarning("several visible \"%s\": %s; tapping @%d", qPrintable(text), qPrintable(where.join(", ")), pick);
+            }
+            if (pick >= found.size()) {
+                qWarning("no visible text \"%s\"%s", qPrintable(text), pick ? qPrintable(QString(" @%1").arg(pick)) : "");
+                continue;
+            }
+            drag(window, found[pick], found[pick]);
+            pump(300);
+        } else if (step.startsWith("type:")) {
+            type(window, step.mid(5));
+            pump(300);
+        } else if (step.startsWith("key:")) {
+            key(window, step.mid(4));
+            pump(300);
+        } else if (step.startsWith("tile:") || step.startsWith("dragtile:")) {
+            auto *view = qobject_cast<QQuickItem *>(engine.evaluate("window.pages.island").toQObject());
+            const QStringList n = step.section(':', 1).split(',');
+            std::optional<QPointF> from = tileAt(window, view, n.value(0).toInt(), n.value(1).toInt());
+            std::optional<QPointF> to = n.size() >= 4 ? tileAt(window, view, n.value(2).toInt(), n.value(3).toInt()) : from;
+            if (!from || !to) {
+                qWarning("no visible tile for %s", qPrintable(step));
+                continue;
+            }
+            drag(window, *from, *to);
             pump(300);
         } else if (step.startsWith("png:")) {
             window->grabWindow().save(step.mid(4));

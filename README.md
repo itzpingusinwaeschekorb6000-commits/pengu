@@ -52,6 +52,7 @@ bin/build      # baut build/pengu
 bin/test       # Qt-Test-Suite (offscreen)
 bin/install    # baut das Arch-Paket und installiert es (App-Starter: Super + Space)
 bin/shot save.json out.png 1120 780 'window.go("shop")'   # Screenshot offscreen
+.claude/skills/verify-pengu/run shop-buy 'key:S' 'tap:Search items' 'type:shell' 'tap:Shells'   # Feature prüfen, Beweise in build/verify/
 build/pengu /tmp/test.json   # mit einem Test-Spielstand starten
 ```
 
