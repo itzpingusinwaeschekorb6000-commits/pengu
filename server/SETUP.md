@@ -112,7 +112,8 @@ e.g. `build/pengu /tmp/pengu-test2/pengu.json`.
 
 - **Pausing:** free Supabase projects pause after 7 days without any use. Supabase emails
   you first; click **Restore project** in the dashboard and it works again (nothing is lost).
-  While paused, Pengu says it has no connection to the server.
+  While paused, Supabase answers every request with status 540, and Pengu says the server
+  is asleep and has to be woken up in Supabase.
 - **Who can see what:** friends see only your username. Nobody can search or list users.
   Emails stay inside Supabase Auth (**Authentication → Users** shows them to you as the owner).
 - **Changing `schema.sql` later:** paste the new version into the SQL editor and run it again.

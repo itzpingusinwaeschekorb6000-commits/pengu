@@ -238,6 +238,43 @@ private slots:
         QCOMPARE(account.state(), Account::SignedOut);
     }
 
+    void pausedServerIsNamed() {
+        QTemporaryDir dir;
+        FakeServer server;
+        const FakeServer::Reply paused{540, "{\"message\":\"Project paused\"}"};
+        bool pausedNow = true;
+        int expiresIn = 3600;
+        server.handler = [&](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (pausedNow)
+                return paused;
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1", expiresIn)};
+            return {200, "{}"};
+        };
+        Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        account.sendCode("lena@example.com");
+        QTRY_COMPARE(account.error(), Account::Error::ServerPaused);
+
+        pausedNow = false;
+        signIn(account);
+        QTRY_VERIFY(!account.busy());
+        pausedNow = true;
+        account.chooseUsername("lena");
+        QTRY_COMPARE(account.error(), Account::Error::ServerPaused);
+        QVERIFY(!account.busy());
+
+        QTemporaryDir otherDir;
+        pausedNow = false;
+        expiresIn = 0;
+        Account expired(otherDir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        signIn(expired);
+        QTRY_VERIFY(!expired.busy());
+        pausedNow = true;
+        expired.chooseUsername("lena");
+        QTRY_COMPARE(expired.error(), Account::Error::ServerPaused);
+        QCOMPARE(expired.state(), Account::SignedIn);
+    }
+
     void signOutForgetsTheSession() {
         QTemporaryDir dir;
         FakeServer server;

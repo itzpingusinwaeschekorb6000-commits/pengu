@@ -242,6 +242,7 @@
  "Friends": "Freunde",
  "No connection to the Pengu server. Check your internet and try again.": "Keine Verbindung zum Pengu-Server. Prüfe dein Internet und versuch es noch einmal.",
  "The Pengu server had a problem. Try again later.": "Der Pengu-Server hatte ein Problem. Versuch es später noch einmal.",
+ "The Pengu server is asleep. Whoever runs it has to wake it up in Supabase.": "Der Pengu-Server schläft. Wer ihn betreibt, muss ihn in Supabase aufwecken.",
  "That doesn't look like an email address.": "Das sieht nicht wie eine E-Mail-Adresse aus.",
  "The Pengu server can't send emails yet. Its email sender still needs to be set up.": "Der Pengu-Server kann noch keine E-Mails senden. Sein E-Mail-Versand muss erst eingerichtet werden.",
  "Please wait a minute before asking for a new code.": "Warte bitte eine Minute, bevor du einen neuen Code anforderst.",

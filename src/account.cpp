@@ -11,6 +11,8 @@
 
 static constexpr int TimeoutMs = 15000;
 static constexpr int RefreshMarginSecs = 60;
+// Supabase answers every request with this while a free project sleeps.
+static constexpr int PausedStatus = 540;
 
 static QDateTime now() { return QDateTime::currentDateTimeUtc(); }
 
@@ -64,8 +66,8 @@ void Account::sendCode(const QString &email) {
             return;
         }
         const QString code = r.code();
-        if (!r.answered())
-            setError(Error::Network);
+        if (const Error unreachable = unreachableError(r); unreachable != Error::None)
+            setError(unreachable);
         else if (r.status == 429 || code.startsWith("over_"))
             setError(Error::RateLimit);
         else if (code == "email_address_not_authorized")
@@ -97,8 +99,8 @@ void Account::verifyCode(const QString &code) {
             refresh();
             return;
         }
-        if (!r.answered())
-            setError(Error::Network);
+        if (const Error unreachable = unreachableError(r); unreachable != Error::None)
+            setError(unreachable);
         else if (r.status == 429)
             setError(Error::RateLimit);
         else if (r.status >= 400 && r.status < 500)
@@ -158,6 +160,8 @@ QString Account::message(Error error) {
         return tr("No connection to the Pengu server. Check your internet and try again.");
     case Error::Server:
         return tr("The Pengu server had a problem. Try again later.");
+    case Error::ServerPaused:
+        return tr("The Pengu server is asleep. Whoever runs it has to wake it up in Supabase.");
     case Error::EmailInvalid:
         return tr("That doesn't look like an email address.");
     case Error::EmailNotAuthorized:
@@ -342,9 +346,15 @@ bool Account::sessionRevoked(const Response &r) {
     return r.status == 400 || revoked.contains(r.code());
 }
 
-Account::Error Account::transientError(const Response &r) {
+Account::Error Account::unreachableError(const Response &r) {
     if (!r.answered())
         return Error::Network;
+    return r.status == PausedStatus ? Error::ServerPaused : Error::None;
+}
+
+Account::Error Account::transientError(const Response &r) {
+    if (const Error unreachable = unreachableError(r); unreachable != Error::None)
+        return unreachable;
     return r.status == 429 || r.code().startsWith("over_") ? Error::RateLimit : Error::Server;
 }
 
@@ -354,8 +364,8 @@ Account::Error Account::databaseError(const Response &r) {
                                               {"no_username", Error::NoUsername},
                                               {"code_invalid", Error::CodeInvalid},
                                               {"own_code", Error::OwnCode}};
-    if (!r.answered())
-        return Error::Network;
+    if (const Error unreachable = unreachableError(r); unreachable != Error::None)
+        return unreachable;
     return raised.value(r.code(), Error::Server);
 }
 

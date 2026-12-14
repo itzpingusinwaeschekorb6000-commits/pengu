@@ -33,7 +33,7 @@ public:
     enum State { SignedOut, CodeSent, SignedIn };
     Q_ENUM(State)
     enum class Error {
-        None, Network, Server, EmailInvalid, EmailNotAuthorized, RateLimit, CodeWrong, SignedOut,
+        None, Network, Server, ServerPaused, EmailInvalid, EmailNotAuthorized, RateLimit, CodeWrong, SignedOut,
         UsernameInvalid, UsernameTaken, NoUsername, CodeInvalid, OwnCode, NotACode
     };
     Q_ENUM(Error)
@@ -122,6 +122,8 @@ private:
     enum class Newcomers { Announced, Quiet };
 
     static bool sessionRevoked(const Response &r);
+    // Network or ServerPaused when the server can't be used at all, else None.
+    static Error unreachableError(const Response &r);
     static Error transientError(const Response &r);
     static Error databaseError(const Response &r);
 
