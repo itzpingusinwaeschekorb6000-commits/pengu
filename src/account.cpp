@@ -125,8 +125,24 @@ void Account::signOut() {
     }
     if (m_state != SignedIn)
         return;
-    post("/auth/v1/logout?scope=local", {}, m_accessToken, [](const Response &) {});
+    const QString refreshToken = m_refreshToken;
+    const QString accessToken = m_accessToken;
     forgetSession();
+    endServerSession(accessToken, refreshToken);
+}
+
+void Account::endServerSession(const QString &accessToken, const QString &refreshToken) {
+    static const QString logout = "/auth/v1/logout?scope=local";
+    post(logout, {}, accessToken, [this, logout, refreshToken](const Response &r) {
+        if (r.status != 401 && r.status != 403)
+            return;
+        post("/auth/v1/token?grant_type=refresh_token", {{"refresh_token", refreshToken}}, {},
+             [this, logout](const Response &r) {
+            const QString fresh = r.json["access_token"].toString();
+            if (r.ok() && !fresh.isEmpty())
+                post(logout, {}, fresh, [](const Response &) {});
+        });
+    });
 }
 
 void Account::clearError() {

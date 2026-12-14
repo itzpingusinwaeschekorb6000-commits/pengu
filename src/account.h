@@ -136,6 +136,8 @@ private:
     void withFreshToken(TokenReady then);
     void takeSession(const QJsonObject &session);
     void forgetSession();
+    // Logs out on the server; an expired access token is refreshed for it first.
+    void endServerSession(const QString &accessToken, const QString &refreshToken);
     void load();
     void store();
     void begin();

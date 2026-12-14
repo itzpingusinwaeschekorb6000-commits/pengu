@@ -327,6 +327,40 @@ private slots:
         QCOMPARE(again.state(), Account::SignedOut);
     }
 
+    void signOutEndsAnExpiredLoginToo() {
+        QTemporaryDir dir;
+        FakeServer server;
+        server.handler = [](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1")};
+            if (r.path.startsWith("/auth/v1/token"))
+                return {200, session("a2", "r2")};
+            if (r.path.startsWith("/auth/v1/logout"))
+                return r.headers.value("authorization") == "Bearer a2"
+                    ? FakeServer::Reply{204, ""}
+                    : FakeServer::Reply{401, "{\"code\":401,\"error_code\":\"bad_jwt\",\"msg\":\"token is expired\"}"};
+            return {200, "{}"};
+        };
+        Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        signIn(account);
+        QTRY_VERIFY(server.paths().contains("/rest/v1/rpc/me") && server.paths().contains("/rest/v1/rpc/list_friends"));
+        QTest::qWait(50);
+        const qsizetype before = server.requests.size();
+
+        account.signOut();
+        QCOMPARE(account.state(), Account::SignedOut);
+        QTRY_COMPARE(server.requests.size(), before + 3);
+        QCOMPARE(server.paths().mid(before), (QStringList{"/auth/v1/logout?scope=local",
+                                                          "/auth/v1/token?grant_type=refresh_token",
+                                                          "/auth/v1/logout?scope=local"}));
+        QCOMPARE(server.requests[before + 1].json(), (QJsonObject{{"refresh_token", "r1"}}));
+        QCOMPARE(server.requests.last().headers.value("authorization"), QString("Bearer a2"));
+        QTest::qWait(100);
+        QCOMPARE(server.requests.size(), before + 3);
+        QCOMPARE(account.state(), Account::SignedOut);
+        QCOMPARE(account.error(), Account::Error::None);
+    }
+
     void brokenSessionFileIsIgnored() {
         QTemporaryDir dir;
         const QString store = dir.filePath("account.json");
