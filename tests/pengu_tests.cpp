@@ -51,6 +51,11 @@ private slots:
         QVERIFY(QrCode::modules(QString()).isEmpty());
     }
 
+    void qrTooLongForACodeDrawsNothing() {
+        QVERIFY(QrCode::modules(QString(3000, 'x')).isEmpty());
+        QVERIFY(!QrCode::modules(QString(2000, 'x')).isEmpty());
+    }
+
     // ---------------------------------------------------------------- profile
 
     void levelCurveMatchesTheOriginal() {

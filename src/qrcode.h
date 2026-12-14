@@ -14,7 +14,8 @@ class QrCode : public QQuickPaintedItem {
 public:
     explicit QrCode(QQuickItem *parent = nullptr);
 
-    // Row by row, true = dark; empty for empty text.
+    // Row by row, true = dark; empty for empty text and for text too long
+    // for a QR code (about 2.3 KB).
     static QList<QBitArray> modules(const QString &text);
 
     QString text() const { return m_text; }

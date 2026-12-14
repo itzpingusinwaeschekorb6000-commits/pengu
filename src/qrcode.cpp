@@ -1,6 +1,7 @@
 #include "qrcode.h"
 
 #include <QPainter>
+#include <optional>
 
 #include "third_party/qrcodegen.hpp"
 
@@ -14,7 +15,13 @@ QList<QBitArray> QrCode::modules(const QString &text) {
     if (text.isEmpty())
         return {};
     const QByteArray utf8 = text.toUtf8();
-    const auto code = qrcodegen::QrCode::encodeText(utf8.constData(), qrcodegen::QrCode::Ecc::MEDIUM);
+    std::optional<qrcodegen::QrCode> encoded;
+    try {
+        encoded = qrcodegen::QrCode::encodeText(utf8.constData(), qrcodegen::QrCode::Ecc::MEDIUM);
+    } catch (const qrcodegen::data_too_long &) {
+        return {};
+    }
+    const qrcodegen::QrCode &code = *encoded;
     const int size = code.getSize();
     QList<QBitArray> rows;
     rows.reserve(size);
