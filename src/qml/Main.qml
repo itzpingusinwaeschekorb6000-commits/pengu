@@ -234,6 +234,8 @@ ApplicationWindow {
 
         Toast {
             id: toaster
+            // Above popups such as "My QR code" and their dimmed background.
+            parent: Overlay.overlay
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             // Clear of the build tray, whose height follows the selection.
