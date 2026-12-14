@@ -22,6 +22,8 @@ public:
     };
 
     QList<Request> requests;
+    // Takes requests but never answers them.
+    bool silent = false;
     std::function<Reply(const Request &)> handler = [](const Request &) { return Reply{}; };
 
     FakeServer() {
@@ -68,6 +70,8 @@ private:
                 request.body = buffer->mid(end + 4, length);
                 buffer->remove(0, end + 4 + length);
                 requests << request;
+                if (silent)
+                    continue;
                 const Reply reply = handler(request);
                 QByteArray response = "HTTP/1.1 " + QByteArray::number(reply.status) + " Fake\r\n";
                 response += "Content-Type: application/json\r\n";

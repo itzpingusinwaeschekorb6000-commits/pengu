@@ -9,7 +9,6 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 
-static constexpr int TimeoutMs = 15000;
 static constexpr int RefreshMarginSecs = 60;
 // Supabase answers every request with this while a free project sleeps.
 static constexpr int PausedStatus = 540;
@@ -445,7 +444,7 @@ void Account::post(const QString &path, const QJsonObject &body, const QString &
     if (!bearer.isEmpty())
         request.setRawHeader("Authorization", "Bearer " + bearer.toUtf8());
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
-    request.setTransferTimeout(TimeoutMs);
+    request.setTransferTimeout(m_timeoutMs);
     QNetworkReply *reply = m_network.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
     const int signOuts = m_signOuts;
     connect(reply, &QNetworkReply::finished, this, [this, reply, handler, signOuts] {

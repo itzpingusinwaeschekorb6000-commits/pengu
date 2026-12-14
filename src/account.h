@@ -55,6 +55,9 @@ public:
     static bool validUsername(const QString &name);
     static QString message(Error error);
 
+    // How long one request may take before it counts as no connection.
+    void setRequestTimeout(int ms) { m_timeoutMs = ms; }
+
     bool configured() const { return !m_url.isEmpty() && !m_key.isEmpty(); }
     State state() const { return m_state; }
     bool busy() const { return m_busy > 0; }
@@ -151,6 +154,7 @@ private:
     QString m_friendLink;
     QDateTime m_friendCodeExpires;
     QDateTime m_expiresAt;
+    int m_timeoutMs = 15000;
     int m_busy = 0;
     int m_signOuts = 0;
     bool m_refreshing = false;

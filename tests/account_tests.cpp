@@ -275,6 +275,34 @@ private slots:
         QCOMPARE(expired.state(), Account::SignedIn);
     }
 
+    void silentServerTimesOut() {
+        QTemporaryDir dir;
+        FakeServer server;
+        server.handler = [](const FakeServer::Request &r) -> FakeServer::Reply {
+            if (r.path == "/auth/v1/verify")
+                return {200, session("a1", "r1")};
+            return {200, "{}"};
+        };
+        Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        account.setRequestTimeout(300);
+        signIn(account);
+        QTRY_VERIFY(!account.busy());
+
+        server.silent = true;
+        account.chooseUsername("lena");
+        QVERIFY(account.busy());
+        QTRY_COMPARE(account.error(), Account::Error::Network);
+        QVERIFY(!account.busy());
+        QCOMPARE(account.state(), Account::SignedIn);
+
+        account.signOut();
+        account.sendCode("lena@example.com");
+        QVERIFY(account.busy());
+        QTRY_COMPARE(account.error(), Account::Error::Network);
+        QVERIFY(!account.busy());
+        QCOMPARE(account.state(), Account::SignedOut);
+    }
+
     void signOutForgetsTheSession() {
         QTemporaryDir dir;
         FakeServer server;
