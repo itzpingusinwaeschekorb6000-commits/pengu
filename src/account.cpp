@@ -8,10 +8,14 @@
 #include <QNetworkReply>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <limits>
 
 static constexpr int RefreshMarginSecs = 60;
 // Supabase answers every request with this while a free project sleeps.
 static constexpr int PausedStatus = 540;
+static constexpr int RenewCodeBeforeExpirySecs = 5 * 60;
+static constexpr int RetryCodeAfterMs = 15000;
+static constexpr int LookForNewFriendsEveryTicks = 4;
 
 static QDateTime now() { return QDateTime::currentDateTimeUtc(); }
 
@@ -27,6 +31,8 @@ Account::Account(const QString &storePath, const QString &url, const QString &ke
     : QObject(parent), m_storePath(storePath), m_url(url.trimmed()), m_key(key.trimmed()), m_repo(repo) {
     while (m_url.endsWith('/'))
         m_url.chop(1);
+    m_friendCodeTimer.setInterval(1000);
+    connect(&m_friendCodeTimer, &QTimer::timeout, this, &Account::friendCodeTick);
     load();
 }
 
@@ -132,7 +138,7 @@ void Account::signOut() {
 }
 
 void Account::endServerSession(const QString &accessToken, const QString &refreshToken) {
-    static const QString logout = "/auth/v1/logout?scope=local";
+    const QString logout = "/auth/v1/logout?scope=local";
     post(logout, {}, accessToken, [this, logout, refreshToken](const Response &r) {
         if (r.status != 401 && r.status != 403)
             return;
@@ -266,12 +272,46 @@ void Account::chooseUsername(const QString &name) {
 void Account::newFriendCode() {
     rpc("create_friend_code", {}, [this](const QJsonValue &result) {
         const QString code = parseFriendCode(result["code"].toString());
-        if (code.isEmpty())
+        const qint64 lifetime = result["expires_in"].toInteger();
+        if (code.isEmpty() || lifetime <= 0)
             return;
         m_friendLink = friendLinkFor(m_repo, code);
-        m_friendCodeExpires = QDateTime::fromString(result["expires_at"].toString(), Qt::ISODateWithMs);
+        m_friendCodeExpires = QDeadlineTimer(std::chrono::seconds(lifetime));
+        m_renewCodeBeforeExpirySecs = qMin<qint64>(RenewCodeBeforeExpirySecs, lifetime / 2);
+        m_sinceCodeRequest.invalidate();
         emit friendCodeChanged();
+        emit friendCodeSecondsLeftChanged();
     });
+}
+
+int Account::friendCodeSecondsLeft() const {
+    if (m_friendLink.isEmpty())
+        return 0;
+    const qint64 left = m_friendCodeExpires.remainingTime() / 1000 - m_renewCodeBeforeExpirySecs;
+    return int(qBound(qint64(0), left, qint64(std::numeric_limits<int>::max())));
+}
+
+void Account::showFriendCode() {
+    if (m_state != SignedIn || m_friendCodeTimer.isActive())
+        return;
+    m_sinceCodeRequest.invalidate();
+    m_friendCodeTicks = 0;
+    m_friendCodeTimer.start();
+    friendCodeTick();
+}
+
+void Account::hideFriendCode() {
+    m_friendCodeTimer.stop();
+}
+
+void Account::friendCodeTick() {
+    emit friendCodeSecondsLeftChanged();
+    if (friendCodeSecondsLeft() == 0 && (!m_sinceCodeRequest.isValid() || m_sinceCodeRequest.hasExpired(RetryCodeAfterMs))) {
+        m_sinceCodeRequest.start();
+        newFriendCode();
+    }
+    if (++m_friendCodeTicks % LookForNewFriendsEveryTicks == 0)
+        refreshFriends();
 }
 
 void Account::addFriend(const QString &scannedText) {
@@ -346,11 +386,13 @@ void Account::forgetSession() {
     m_friendsKnown = false;
     m_friendLink.clear();
     m_friendCodeExpires = {};
+    m_friendCodeTimer.stop();
     const auto waiting = std::exchange(m_waitingForToken, {});
     store();
     emit changed();
     emit friendsChanged();
     emit friendCodeChanged();
+    emit friendCodeSecondsLeftChanged();
     for (const auto &then : waiting)
         then(Error::SignedOut);
 }

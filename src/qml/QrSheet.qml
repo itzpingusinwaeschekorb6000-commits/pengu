@@ -12,31 +12,18 @@ Popup {
     padding: 22
     width: Math.min(parent ? parent.width - 32 : 360, 380)
 
-    readonly property int renewSecondsBeforeExpiry: 5 * 60
-    readonly property int retryAfterMs: 15000
-    readonly property int lookForNewFriendsMs: 4000
-    property int secondsLeft: 0
-    property double lastRequest: 0
+    readonly property int secondsLeft: account.friendCodeSecondsLeft
 
-    function tick() {
-        const expires = account.friendCodeExpires
-        const left = account.friendLink === "" || isNaN(expires.getTime())
-            ? -1 : Math.floor((expires.getTime() - Date.now()) / 1000) - renewSecondsBeforeExpiry
-        secondsLeft = Math.max(0, left)
-        if (left <= 0 && Date.now() - lastRequest > retryAfterMs) {
-            lastRequest = Date.now()
-            account.newFriendCode()
-        }
-    }
+    onOpened: account.showFriendCode()
+    onClosed: account.hideFriendCode()
 
-    onOpened: { lastRequest = 0; tick() }
-
-    Timer { interval: 1000; repeat: true; running: sheet.opened; onTriggered: sheet.tick() }
-    Timer { interval: sheet.lookForNewFriendsMs; repeat: true; running: sheet.opened; onTriggered: account.refreshFriends() }
     Connections {
         target: account
         function onNewFriends() { sheet.close() }
-        function onFriendCodeChanged() { sheet.tick() }
+        function onChanged() {
+            if (account.state !== Account.SignedIn)
+                sheet.close()
+        }
     }
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.7) }

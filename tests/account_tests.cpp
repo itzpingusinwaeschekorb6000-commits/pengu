@@ -466,21 +466,80 @@ private slots:
         QHash<QString, FakeServer::Reply> replies;
         replies["/rest/v1/rpc/me"] = {200, "{\"id\":\"u1\",\"username\":\"lena\"}"};
         replies["/rest/v1/rpc/list_friends"] = {200, "[]"};
-        replies["/rest/v1/rpc/create_friend_code"] = {200, "{\"code\":\"0123456789abcdef0123456789abcdef\",\"expires_at\":\"2026-12-10T12:10:00.123456+00:00\"}"};
+        replies["/rest/v1/rpc/create_friend_code"] = {200, "{\"code\":\"0123456789abcdef0123456789abcdef\",\"expires_at\":\"2026-12-10T12:10:00.123456+00:00\",\"expires_in\":600}"};
         serve(server, replies);
         Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
         signIn(account);
         QTRY_COMPARE(account.username(), QString("lena"));
         QCOMPARE(account.friendLink(), QString());
+        QCOMPARE(account.friendCodeSecondsLeft(), 0);
 
         account.newFriendCode();
         QTRY_COMPARE(account.friendLink(), friendLink("0123456789abcdef0123456789abcdef"));
-        QCOMPARE(account.friendCodeExpires().toSecsSinceEpoch(),
-                 QDateTime(QDate(2026, 12, 10), QTime(12, 10), QTimeZone::UTC).toSecsSinceEpoch());
+        QVERIFY(account.friendCodeSecondsLeft() > 290 && account.friendCodeSecondsLeft() <= 300);
 
         account.signOut();
         QCOMPARE(account.friendLink(), QString());
+        QCOMPARE(account.friendCodeSecondsLeft(), 0);
         QCOMPARE(account.username(), QString());
+    }
+
+    void shownFriendCodeIsRenewedBeforeItExpires() {
+        QTemporaryDir dir;
+        FakeServer server;
+        QHash<QString, FakeServer::Reply> replies;
+        replies["/rest/v1/rpc/me"] = {200, "{\"id\":\"u1\",\"username\":\"lena\"}"};
+        replies["/rest/v1/rpc/list_friends"] = {200, "[]"};
+        replies["/rest/v1/rpc/create_friend_code"] = {200, "{\"code\":\"0123456789abcdef0123456789abcdef\",\"expires_at\":\"2000-01-01T00:00:00+00:00\",\"expires_in\":4}"};
+        serve(server, replies);
+        Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        signIn(account);
+        QTRY_COMPARE(account.username(), QString("lena"));
+        const auto count = [&](const QString &path) { return server.paths().count(path); };
+
+        account.showFriendCode();
+        QTRY_COMPARE(count("/rest/v1/rpc/create_friend_code"), 1);
+        QTRY_COMPARE(account.friendCodeSecondsLeft(), 1);
+        QTRY_COMPARE(count("/rest/v1/rpc/create_friend_code"), 2);
+        QTest::qWait(1000);
+        QCOMPARE(count("/rest/v1/rpc/create_friend_code"), 2);
+        const int friendLists = count("/rest/v1/rpc/list_friends");
+        QTRY_VERIFY_WITH_TIMEOUT(count("/rest/v1/rpc/list_friends") > friendLists, 6000);
+
+        account.hideFriendCode();
+        QTest::qWait(100);
+        const qsizetype hidden = server.requests.size();
+        QTest::qWait(2500);
+        QCOMPARE(server.requests.size(), hidden);
+
+        const int codes = count("/rest/v1/rpc/create_friend_code");
+        account.showFriendCode();
+        QTRY_COMPARE(count("/rest/v1/rpc/create_friend_code"), codes + 1);
+        account.signOut();
+        QTest::qWait(100);
+        const qsizetype signedOut = server.requests.size();
+        QTest::qWait(2500);
+        QCOMPARE(server.requests.size(), signedOut);
+        QCOMPARE(account.friendCodeSecondsLeft(), 0);
+    }
+
+    void failedFriendCodeIsRetriedLater() {
+        QTemporaryDir dir;
+        FakeServer server;
+        QHash<QString, FakeServer::Reply> replies;
+        replies["/rest/v1/rpc/me"] = {200, "{\"id\":\"u1\",\"username\":\"lena\"}"};
+        replies["/rest/v1/rpc/list_friends"] = {200, "[]"};
+        replies["/rest/v1/rpc/create_friend_code"] = {500, "{}"};
+        serve(server, replies);
+        Account account(dir.filePath("account.json"), server.url(), "test-key", "test/pengu");
+        signIn(account);
+        QTRY_COMPARE(account.username(), QString("lena"));
+
+        account.showFriendCode();
+        QTRY_COMPARE(account.error(), Account::Error::Server);
+        QTest::qWait(2500);
+        QCOMPARE(server.paths().count("/rest/v1/rpc/create_friend_code"), 1);
+        account.hideFriendCode();
     }
 
     void scanningAddsAFriend() {

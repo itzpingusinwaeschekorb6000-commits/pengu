@@ -68,7 +68,8 @@ static void previewAccount(const QStringList &spec, const QString &store, FakeSe
             answer = friends;
         else if (r.path == "/rest/v1/rpc/create_friend_code")
             answer = QJsonObject{{"code", "0123456789abcdef0123456789abcdef"},
-                                 {"expires_at", QDateTime::currentDateTimeUtc().addSecs(600).toString(Qt::ISODateWithMs)}};
+                                 {"expires_at", QDateTime::currentDateTimeUtc().addSecs(600).toString(Qt::ISODateWithMs)},
+                                 {"expires_in", 600}};
         const QJsonDocument body = answer.isArray() ? QJsonDocument(answer.toArray()) : QJsonDocument(answer.toObject());
         return {200, body.toJson(QJsonDocument::Compact)};
     };

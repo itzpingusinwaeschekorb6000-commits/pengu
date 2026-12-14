@@ -1,10 +1,13 @@
 #pragma once
 
 #include <QDateTime>
+#include <QDeadlineTimer>
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
 #include <QObject>
+#include <QTimer>
 #include <functional>
 
 #include "pengu_version.h"
@@ -25,9 +28,10 @@ class Account : public QObject {
     Q_PROPERTY(bool usernameKnown READ usernameKnown NOTIFY changed)
     // [{id, username}], sorted by username; kept for showing it offline.
     Q_PROPERTY(QVariantList friends READ friends NOTIFY friendsChanged)
-    // What "My QR code" shows, and until when its code works.
+    // What "My QR code" shows.
     Q_PROPERTY(QString friendLink READ friendLink NOTIFY friendCodeChanged)
-    Q_PROPERTY(QDateTime friendCodeExpires READ friendCodeExpires NOTIFY friendCodeChanged)
+    // Until the shown code is renewed; 0 while there is no usable code.
+    Q_PROPERTY(int friendCodeSecondsLeft READ friendCodeSecondsLeft NOTIFY friendCodeSecondsLeftChanged)
 
 public:
     enum State { SignedOut, CodeSent, SignedIn };
@@ -70,7 +74,7 @@ public:
     bool usernameKnown() const { return m_usernameKnown; }
     QVariantList friends() const { return m_friends; }
     QString friendLink() const { return m_friendLink; }
-    QDateTime friendCodeExpires() const { return m_friendCodeExpires; }
+    int friendCodeSecondsLeft() const;
 
     // Also "Send again".
     Q_INVOKABLE void sendCode(const QString &email);
@@ -86,7 +90,12 @@ public:
     // 3-20 of a-z, 0-9 and _; usernameSaved() follows on success.
     Q_INVOKABLE void chooseUsername(const QString &name);
     // Valid for 10 minutes.
-    Q_INVOKABLE void newFriendCode();
+    void newFriendCode();
+    // While "My QR code" is open: gets a code, renews it 5 minutes before it
+    // expires (halfway through a shorter one) and looks for new friends every
+    // few seconds.
+    Q_INVOKABLE void showFriendCode();
+    Q_INVOKABLE void hideFriendCode();
     // Makes the owner of a scanned code and the user friends.
     Q_INVOKABLE void addFriend(const QString &scannedText);
     Q_INVOKABLE void removeFriend(const QString &id);
@@ -97,6 +106,7 @@ signals:
     void changed();
     void friendsChanged();
     void friendCodeChanged();
+    void friendCodeSecondsLeftChanged();
     // added is false when they were friends already.
     void friendAdded(const QString &username, bool added);
     // Friends that appeared since the last list (someone scanned the
@@ -144,6 +154,7 @@ private:
     void end();
     void setError(Error error);
     void setFriends(const QVariantList &friends, Newcomers newcomers = Newcomers::Announced);
+    void friendCodeTick();
 
     QString m_storePath, m_url, m_key, m_repo;
     State m_state = SignedOut;
@@ -154,7 +165,15 @@ private:
     bool m_usernameKnown = false;
     bool m_friendsKnown = false;
     QString m_friendLink;
-    QDateTime m_friendCodeExpires;
+    // Counted on this device from when the code arrived, so a wrong clock
+    // doesn't matter.
+    QDeadlineTimer m_friendCodeExpires;
+    // 5 minutes, or half the lifetime of a shorter code.
+    qint64 m_renewCodeBeforeExpirySecs = 0;
+    QTimer m_friendCodeTimer;
+    // Running while a request for a code failed or is on its way.
+    QElapsedTimer m_sinceCodeRequest;
+    int m_friendCodeTicks = 0;
     QDateTime m_expiresAt;
     int m_timeoutMs = 15000;
     int m_busy = 0;

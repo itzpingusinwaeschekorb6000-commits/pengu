@@ -77,6 +77,8 @@ select test.check(:'code_a' ~ '^[0-9a-f]{32}$', 'a code is 32 hex characters');
 select test.check(((:'code_json'::json)->>'expires_at')::timestamptz
                   between now() + interval '9 minutes 59 seconds' and now() + interval '10 minutes 1 second',
                   'a code is valid for 10 minutes');
+select test.check(((:'code_json'::json)->>'expires_in')::int = 600,
+                  'a code says how many seconds it lasts, for devices with a wrong clock');
 select test.expect_error(format('select public.redeem_friend_code(%L)', :'code_a'), 'own_code');
 
 set request.jwt.claim.sub = :'b';

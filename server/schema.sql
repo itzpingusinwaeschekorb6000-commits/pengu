@@ -86,7 +86,8 @@ as $$
 declare
     uid uuid := pengu_private.caller_with_username();
     new_code text := replace(gen_random_uuid()::text, '-', '');
-    expires timestamptz := now() + interval '10 minutes';
+    lifetime interval := interval '10 minutes';
+    expires timestamptz := now() + lifetime;
 begin
     delete from public.friend_codes
     where user_id = uid
@@ -95,7 +96,9 @@ begin
                            where user_id = uid and expires_at > now()
                            order by expires_at desc limit 1));
     insert into public.friend_codes (code, user_id, expires_at) values (new_code, uid, expires);
-    return json_build_object('code', new_code, 'expires_at', expires);
+    -- expires_in lets devices with a wrong clock count down correctly.
+    return json_build_object('code', new_code, 'expires_at', expires,
+                             'expires_in', extract(epoch from lifetime)::int);
 end $$;
 
 create or replace function public.redeem_friend_code(friend_code text) returns json
