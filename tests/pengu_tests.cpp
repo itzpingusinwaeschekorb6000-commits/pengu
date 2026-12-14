@@ -850,13 +850,14 @@ private slots:
     }
 
     void everyStringIsTranslatedToGerman() {
-        // Collects qsTr("…") and tr("…") from the sources and checks de.json.
+        // Collects qsTr("…") and tr("…") from the sources and checks de.json both ways.
         QFile catalogFile(":/i18n/de.json");
         QVERIFY(catalogFile.open(QIODevice::ReadOnly));
         const QJsonObject de = QJsonDocument::fromJson(catalogFile.readAll()).object();
         QVERIFY(!de.isEmpty());
         const QRegularExpression call("\\b(?:qsTr|tr)\\(\"((?:[^\"\\\\]|\\\\.)*)\"");
         QStringList missing;
+        QSet<QString> used;
         const QDir src(PENGU_SOURCE_DIR);
         QStringList files;
         for (const auto &f : QDir(src.filePath("qml")).entryList({"*.qml"}))
@@ -871,12 +872,18 @@ private slots:
             for (auto it = call.globalMatch(text); it.hasNext();) {
                 QString key = it.next().captured(1);
                 key.replace("\\\"", "\"").replace("\\\\", "\\");
+                used.insert(key);
                 if (!de.contains(key))
                     missing << QFileInfo(path).fileName() + ": " + key;
             }
         }
         missing.removeDuplicates();
         QVERIFY2(missing.isEmpty(), qPrintable("\n" + missing.join("\n")));
+        QStringList unused;
+        for (const QString &key : de.keys())
+            if (!used.contains(key))
+                unused << key;
+        QVERIFY2(unused.isEmpty(), qPrintable("unused in de.json:\n" + unused.join("\n")));
     }
 };
 
