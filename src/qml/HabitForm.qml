@@ -266,9 +266,10 @@ Rectangle {
                 }
             }
 
-            Text { Layout.topMargin: 6; text: qsTr("Reminder"); color: Ui.dim; font.pixelSize: 13 }
+            Text { visible: Qt.platform.os !== "ios"; Layout.topMargin: 6; text: qsTr("Reminder"); color: Ui.dim; font.pixelSize: 13 }
             Rectangle {
                 Layout.fillWidth: true
+                visible: Qt.platform.os !== "ios"
                 implicitHeight: reminderRow.implicitHeight
                 radius: Math.min(10, 6 + theme.radius)
                 color: Ui.card

@@ -7,7 +7,9 @@
 #include <algorithm>
 #include <QJsonDocument>
 #include <QJsonObject>
+#ifndef Q_OS_IOS
 #include <QProcess>
+#endif
 #include <QStandardPaths>
 
 #ifdef Q_OS_ANDROID
@@ -74,6 +76,9 @@ Reminders::Reminders(HabitBook *habits, Profile *profile, QObject *parent)
     connect(&m_timer, &QTimer::timeout, this, &Reminders::schedulePlatform);
     m_timer.start();
     m_replan.start();
+#elif defined(Q_OS_IOS)
+    // No notification provider yet. The reminder controls are hidden on iOS.
+    m_sender = [](const QString &, const QString &) {};
 #else
     m_sender = [](const QString &title, const QString &body) {
         const QString notify = QStandardPaths::findExecutable("notify-send");

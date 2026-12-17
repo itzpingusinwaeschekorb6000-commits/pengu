@@ -1,0 +1,37 @@
+name: Pengu iOS
+
+on:
+  push:
+    branches: [ios-preview]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Qt for iOS and matching Mac tools
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.10.2'
+          host: mac
+          target: ios
+          arch: ios
+          install-deps: 'false'
+      - name: Build unsigned iPhone package
+        run: |
+          export IOS_QMAKE="$QT_ROOT_DIR/bin/qmake"
+          bin/ios-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Pengu-iOS-unsigned
+          path: build/ios/Pengu-unsigned.ipa
+          compression-level: 0
+          if-no-files-found: error

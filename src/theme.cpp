@@ -20,6 +20,9 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl)
     connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_debounce.start(); });
     connect(&m_debounce, &QTimer::timeout, this, &Theme::reload);
 
+#ifdef Q_OS_IOS
+    Q_UNUSED(hyprctl)
+#else
     // Corners follow Hyprland's effective rounding, which themes and personal
     // overrides can both set, so ask hyprctl rather than reading its config.
     // Without Hyprland the corners stay sharp, like Omarchy's default.
@@ -51,13 +54,18 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl)
     if (!m_hyprctl.isEmpty() && !hyprland.isEmpty())
         m_hyprlandEvents.connectToServer(qEnvironmentVariable("XDG_RUNTIME_DIR") + "/hypr/" + hyprland
                                          + "/.socket2.sock");
-#ifdef Q_OS_ANDROID
+#endif
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
     // Phones have no Omarchy theme; rounded corners suit touch screens.
     m_radius = 12;
 #endif
     reload();
 }
 
+#ifdef Q_OS_IOS
+Theme::~Theme() = default;
+void Theme::refreshRounding() {}
+#else
 Theme::~Theme() {
     if (m_roundingProcess.state() != QProcess::NotRunning) {
         m_roundingProcess.kill();
@@ -71,6 +79,7 @@ void Theme::refreshRounding() {
     m_roundingProcess.start(m_hyprctl, {"-j", "getoption", "decoration:rounding"});
     m_roundingTimeout.start();
 }
+#endif
 
 QString Theme::readAccent(const QString &path) {
     QFile file(path);

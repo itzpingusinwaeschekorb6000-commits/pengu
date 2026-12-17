@@ -1,0 +1,36 @@
+#!/bin/bash
+# Build for physical devices. The installer signs the IPA with the owner's account.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+qmake="${IOS_QMAKE:-qmake}"
+if [[ "$(uname -s)" != Darwin ]] || ! command -v xcodebuild >/dev/null; then
+    echo "Building an IPA requires macOS and Xcode." >&2
+    exit 1
+fi
+if [[ "$("$qmake" -query QMAKE_XSPEC)" != macx-ios-clang ]]; then
+    echo "Set IOS_QMAKE to the iOS Qt kit's bin/qmake." >&2
+    exit 1
+fi
+
+"$root/bin/qrc"
+mkdir -p "$root/build/ios"
+cd "$root/build/ios"
+"$qmake" "$root/pengu.pro" -spec macx-ios-clang CONFIG+=release CONFIG-=simulator CONFIG+=device
+stage="$(mktemp -d "$PWD/package.XXXXXX")"
+trap 'rm -rf -- "$stage"' EXIT
+xcodebuild -project pengu.xcodeproj -target pengu -configuration Release -sdk iphoneos \
+    ARCHS=arm64 ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+    CONFIGURATION_BUILD_DIR="$PWD/products" build
+
+app="$PWD/products/pengu.app"
+plutil -lint "$app/Info.plist"
+executable="$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
+lipo -verify_arch arm64 "$app/$executable"
+xcrun vtool -show-build "$app/$executable" | grep -Eq 'platform[[:space:]]+IOS$'
+mkdir "$stage/Payload"
+ditto "$app" "$stage/Payload/pengu.app"
+ditto -c -k --norsrc --keepParent "$stage/Payload" "$stage/Pengu-unsigned.ipa"
+unzip -tq "$stage/Pengu-unsigned.ipa"
+mv "$stage/Pengu-unsigned.ipa" "$PWD/Pengu-unsigned.ipa"
+echo "Built $PWD/Pengu-unsigned.ipa"

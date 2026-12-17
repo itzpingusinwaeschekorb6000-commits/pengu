@@ -4,7 +4,9 @@
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QPointer>
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 #include <QProcess>
+#endif
 #include <QTimer>
 
 // PENGU_BUILD, PENGU_VERSION and PENGU_REPO, written by qmake (sources.pri).
@@ -82,6 +84,8 @@ private:
     QDateTime m_lastCheck;
     QNetworkAccessManager m_network;
     QPointer<QNetworkReply> m_reply;
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     QProcess m_installer;
+#endif
     QTimer m_timer;
 };

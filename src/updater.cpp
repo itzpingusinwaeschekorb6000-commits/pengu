@@ -67,6 +67,7 @@ Updater::Updater(QObject *parent, const QString &repo, int build)
             check();
     });
 
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     connect(&m_installer, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
         if (status == QProcess::NormalExit && code == 0)
             setState("restart");
@@ -82,6 +83,7 @@ Updater::Updater(QObject *parent, const QString &repo, int build)
         if (e == QProcess::FailedToStart)
             setState("error", tr("Could not start the installer."));
     });
+#endif
 }
 
 QString Updater::platformKey() {
@@ -242,14 +244,14 @@ void Updater::installFile(const QString &path) {
     // (and, the first time, to allow installing from Pengu).
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
         setState("error", tr("Android did not open the installer."));
-#else
+#elif defined(Q_OS_LINUX)
     m_installer.start(QStandardPaths::findExecutable("pkexec"),
                       {QStandardPaths::findExecutable("pacman"), "-U", "--noconfirm", path});
 #endif
 }
 
 void Updater::restart() {
-#if !defined(Q_OS_ANDROID)
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
     QProcess::startDetached(QCoreApplication::applicationFilePath(), {});
     QCoreApplication::quit();
 #endif

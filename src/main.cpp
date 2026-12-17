@@ -28,9 +28,11 @@ int main(int argc, char *argv[]) {
     QQuickStyle::setStyle("Material");
 
     App::Setup setup;
+#ifndef Q_OS_IOS
     // A save path argument makes it easy to try things on a scratch island.
     if (app.arguments().size() > 1)
         setup.savePath = app.arguments().at(1);
+#endif
     std::tie(setup.serverUrl, setup.serverKey) = Account::readServer();
     App pengu(setup);
     if (!pengu.show())

@@ -37,8 +37,9 @@ Flickable {
         y: 20
         spacing: 8
 
-        Section { text: qsTr("NOTIFICATIONS") }
+        Section { visible: Qt.platform.os !== "ios"; text: qsTr("NOTIFICATIONS") }
         Group {
+            visible: Qt.platform.os !== "ios"
             SettingRow {
                 title: qsTr("Enable Notifications")
                 description: !profile.notifications ? qsTr("Disabled")
@@ -137,7 +138,8 @@ Flickable {
         Group {
             SettingRow {
                 title: qsTr("Version %1").arg(updater.version)
-                description: !updater.supported ? qsTr("Updates are installed with git and bin/install in this build.")
+                description: Qt.platform.os === "ios" ? ""
+                    : !updater.supported ? qsTr("Updates are installed with git and bin/install in this build.")
                     : updater.state === "checking" ? qsTr("Checking for updates…")
                     : updater.state === "current" ? qsTr("Pengu is up to date.")
                     : updater.state === "available" ? qsTr("Version %1 is ready.").arg(updater.latestVersion)

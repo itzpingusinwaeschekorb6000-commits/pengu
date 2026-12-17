@@ -3,7 +3,9 @@
 #include <QFileSystemWatcher>
 #include <QLocalSocket>
 #include <QObject>
+#ifndef Q_OS_IOS
 #include <QProcess>
+#endif
 #include <QTimer>
 
 class Theme : public QObject {
@@ -33,9 +35,11 @@ private:
     QString m_accent = "#FFD60A";
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
-    QString m_hyprctl;
     int m_radius = 0;
+#ifndef Q_OS_IOS
+    QString m_hyprctl;
     QProcess m_roundingProcess;
     QTimer m_roundingTimeout;
     QLocalSocket m_hyprlandEvents;
+#endif
 };

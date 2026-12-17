@@ -49,7 +49,7 @@ Game::~Game() {
 }
 
 QString Game::defaultSavePath() {
-#ifdef Q_OS_ANDROID
+#if defined(Q_OS_ANDROID) || defined(Q_OS_IOS)
     // The app's private storage; Android's generic data location is shared
     // storage and needs permissions.
     return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/pengu.json";

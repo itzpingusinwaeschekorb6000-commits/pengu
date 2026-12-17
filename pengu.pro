@@ -25,3 +25,8 @@ android {
         warning("android_openssl not found; update checks will fail. Run bin/android-setup.")
     }
 }
+
+ios {
+    VERSION = $$PENGU_VERSION
+    QMAKE_TARGET_BUNDLE_PREFIX = io.github.itzpingusinwaeschekorb6000-commits
+}
