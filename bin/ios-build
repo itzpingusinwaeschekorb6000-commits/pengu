@@ -26,7 +26,7 @@ xcodebuild -project pengu.xcodeproj -target pengu -configuration Release -sdk ip
 app="$PWD/products/pengu.app"
 plutil -lint "$app/Info.plist"
 executable="$(plutil -extract CFBundleExecutable raw "$app/Info.plist")"
-lipo -verify_arch arm64 "$app/$executable"
+lipo "$app/$executable" -verify_arch arm64
 xcrun vtool -show-build "$app/$executable" | grep -Eq 'platform[[:space:]]+IOS$'
 mkdir "$stage/Payload"
 ditto "$app" "$stage/Payload/pengu.app"
