@@ -27,6 +27,8 @@ android {
 }
 
 ios {
+    # On case-insensitive Macs, VERSION shadows the C++ <version> header.
+    CONFIG += no_include_pwd
     VERSION = $$PENGU_VERSION
     QMAKE_TARGET_BUNDLE_PREFIX = io.github.itzpingusinwaeschekorb6000-commits
 }
